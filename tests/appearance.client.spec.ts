@@ -8,7 +8,8 @@
 import { describe, expect, it } from 'vitest'
 import type { SettingsScope, SettingsScopeSnapshot } from '@deepseek-ai/dsh-client-runtime/client'
 import { AppearanceSettingsController } from '../src/client/appearance/controller.ts'
-import { normalizeConfig } from '../src/client/config.ts'
+import { normalizeConfig, type CustomThemeConfig } from '../src/client/config.ts'
+import { PRESET_MAP } from '../src/client/presets.ts'
 import type { ThemeSection } from '../src/shared.ts'
 
 const defaults = normalizeConfig(undefined, undefined)
@@ -97,5 +98,147 @@ describe('AppearanceSettingsController', () => {
     expect(scope.getSnapshot().value).toEqual({})
     // Draft now reflects the scope (empty section → loader defaults), not stale edits.
     expect(controller.store.getSnapshot().draft.wallpaper).toBe(defaults.wallpaper)
+  })
+})
+
+describe('AppearanceSettingsController — live apply', () => {
+  const collect = (): { applied: CustomThemeConfig[]; onPreview: (config: CustomThemeConfig) => void } => {
+    const applied: CustomThemeConfig[] = []
+    return { applied, onPreview: (config) => { applied.push(config) } }
+  }
+
+  it('applies a preset the moment it is clicked, with the blur its glass level calls for', () => {
+    const { applied, onPreview } = collect()
+    const controller = new AppearanceSettingsController(fakeScope(loaded({})), defaults, onPreview)
+    controller.applyPreset('ink-teal')
+    expect(applied).toHaveLength(1)
+    expect(applied[0]).toMatchObject({ accent: '#1e8f7e', glass: 'light', wallpaperBlur: 6, surfaceOpacity: 40 })
+    const state = controller.store.getSnapshot()
+    expect(state.previewing).toBe(true)
+    expect(state.dirty).toBe(true)
+    expect(state.activePreset).toEqual({ kind: 'shipped', id: 'ink-teal' })
+    // The「当前」card and the mini UI are painted from what the document shows.
+    expect(state.shown).toBe(applied[0])
+    expect(state.draftConfig).toBe(applied[0])
+  })
+
+  it('keeps the liquid-glass material the settings scope carries', () => {
+    // DSH hosts pass no loader config to the client: the material settings
+    // only exist in the scope's section, which the draft (theme fields only)
+    // must not drop when it is rendered to the document.
+    const { applied, onPreview } = collect()
+    const scope = fakeScope(loaded({ accent: '#111111', liquidGlassEnabled: true, liquidGlassBase: 20, liquidGlassSurfaceSidebar: true }))
+    const controller = new AppearanceSettingsController(scope, defaults, onPreview)
+    controller.setField('surfaceOpacity', 77)
+    controller.applyPreset('ink-teal')
+    controller.cancelPreview()
+    expect(applied).toHaveLength(3)
+    expect(applied.every((config) => config.liquidGlassEnabled && config.liquidGlassBase === 20 && config.liquidGlassSurfaceSidebar)).toBe(true)
+    // The theme fields still come from the edit, the preset and the saved theme.
+    expect(applied[0]?.surfaceOpacity).toBe(77)
+    expect(applied[1]?.accent).toBe('#1e8f7e')
+    expect(applied[2]?.accent).toBe('#111111')
+  })
+
+  it('keeps a liquid-glass material the loader layer carries', () => {
+    const materialDefaults = normalizeConfig({ liquidGlassEnabled: true, liquidGlassBase: 20 }, undefined)
+    const { applied, onPreview } = collect()
+    const controller = new AppearanceSettingsController(fakeScope(loaded({ accent: '#111111' })), materialDefaults, onPreview)
+    controller.setField('surfaceOpacity', 77)
+    controller.applyPreset('ink-teal')
+    controller.cancelPreview()
+    expect(applied).toHaveLength(3)
+    // The draft carries theme fields only; the material must not switch off.
+    expect(applied.every((config) => config.liquidGlassEnabled && config.liquidGlassBase === 20)).toBe(true)
+  })
+
+  it('lets a radius the loader layer pinned outrank the preset glass level', () => {
+    const { applied, onPreview } = collect()
+    const controller = new AppearanceSettingsController(
+      fakeScope(loaded({})),
+      normalizeConfig({ wallpaperBlur: 9 }, undefined),
+      onPreview,
+      { pinnedBlur: true },
+    )
+    controller.applyPreset('ink-teal')
+    expect(applied[0]).toMatchObject({ glass: 'light', wallpaperBlur: 9 })
+  })
+
+  it('moves the「当前」preset back to the saved theme once the preview is cancelled', () => {
+    const { applied, onPreview } = collect()
+    const controller = new AppearanceSettingsController(
+      fakeScope(loaded({ ...PRESET_MAP.get('ink-blue')?.config })),
+      defaults,
+      onPreview,
+    )
+    expect(controller.store.getSnapshot().activePreset).toEqual({ kind: 'shipped', id: 'ink-blue' })
+    controller.applyPreset('ink-teal')
+    expect(controller.store.getSnapshot().activePreset).toEqual({ kind: 'shipped', id: 'ink-teal' })
+    controller.cancelPreview()
+    const state = controller.store.getSnapshot()
+    // The draft stays staged, but the document — and the badge — show the saved theme again.
+    expect(state.previewing).toBe(false)
+    expect(state.dirty).toBe(true)
+    expect(state.draft.accent).toBe('#1e8f7e')
+    expect(state.shown.accent).toBe('#3f63d8')
+    expect(applied.at(-1)?.accent).toBe('#3f63d8')
+    expect(state.activePreset).toEqual({ kind: 'shipped', id: 'ink-blue' })
+  })
+
+  it('keeps the clicked card current while the user tunes its theme, mirroring the tweak', async () => {
+    const controller = new AppearanceSettingsController(fakeScope(loaded({})), defaults, () => {})
+    controller.applyPreset('ink-teal')
+    controller.setField('cornerRadius', 'xl')
+    let state = controller.store.getSnapshot()
+    // The theme equals no preset any more: the card it was loaded from stays
+    // 「当前」and paints the tweak, so marker, mini UI and document agree.
+    expect(state.activePreset).toEqual({ kind: 'shipped', id: 'ink-teal' })
+    expect(state.shown.cornerRadius).toBe('xl')
+    controller.cancelPreview()
+    expect(controller.store.getSnapshot().activePreset).toBeNull()
+    // Back on screen through 预览: still the card the staged draft came from.
+    controller.preview()
+    state = controller.store.getSnapshot()
+    expect(state.previewing).toBe(true)
+    expect(state.activePreset).toEqual({ kind: 'shipped', id: 'ink-teal' })
+    // Saved, the tuned theme is its own thing: no card claims it.
+    await controller.save()
+    expect(controller.store.getSnapshot().activePreset).toBeNull()
+    // And a later edit starts from the saved theme, not from that card.
+    controller.setField('cornerRadius', 'md')
+    expect(controller.store.getSnapshot().activePreset).toBeNull()
+  })
+
+  it('lets a random inspiration, not a card, be the current theme', () => {
+    const controller = new AppearanceSettingsController(fakeScope(loaded({})), defaults, () => {})
+    controller.applyPreset('ink-teal')
+    controller.randomInspiration()
+    const state = controller.store.getSnapshot()
+    expect(state.previewing).toBe(true)
+    expect(state.activePreset).toBeNull()
+  })
+
+  it('tracks a user preset the same way, and lets go of it once it is removed', async () => {
+    const scope = fakeScope(loaded({}))
+    const controller = new AppearanceSettingsController(scope, defaults, () => {})
+    controller.applyPreset('ink-teal')
+    controller.setField('cornerRadius', 'sm')
+    await controller.saveMyPreset('mine')
+    // Saving a preset re-syncs: the saved theme is on screen and no card claims it.
+    expect(controller.store.getSnapshot().activePreset).toBeNull()
+    const id = controller.store.getSnapshot().myPresets[0]?.id ?? expect.unreachable('preset not stored')
+    controller.applyMyPreset(id)
+    // xl equals no shipped preset (ink-teal ships lg), so the source card wins.
+    controller.setField('cornerRadius', 'xl')
+    expect(controller.store.getSnapshot().activePreset).toEqual({ kind: 'my', id })
+    await controller.removeMyPreset(id)
+    expect(controller.store.getSnapshot().activePreset).toBeNull()
+  })
+
+  it('publishes the shown theme so the gallery never paints the factory values for the active card', () => {
+    const controller = new AppearanceSettingsController(fakeScope(loaded({ accent: '#abc123' })), defaults, () => {})
+    const state = controller.store.getSnapshot()
+    expect(state.shown.accent).toBe('#abc123')
+    expect(state.draftConfig).toBe(state.shown)
   })
 })

@@ -160,6 +160,52 @@ export const isFocusGlow = (value: unknown): value is FocusGlow =>
 export const isWallpaperTone = (value: unknown): value is WallpaperTone =>
   typeof value === 'string' && (WALLPAPER_TONE_LEVELS as readonly string[]).includes(value)
 
+/** Corner radius px per level ('inherit' keeps the stock look and is handled by the caller). */
+export const CORNER_RADIUS_PX: Readonly<Record<string, number>> = { sm: 6, md: 10, lg: 14, xl: 18 }
+
+/** One surface-shadow recipe: offset-y and blur in px, ink alpha in %. */
+export interface SurfaceShadowRecipe {
+  readonly y: number
+  readonly blur: number
+  readonly alpha: number
+}
+
+/**
+ * Surface-shadow recipe per level ('inherit' keeps the stock look and is
+ * handled by the caller). Shared by the applier (full size) and the previews
+ * (scaled geometry, same ink).
+ */
+export const SURFACE_SHADOW_RECIPE: Readonly<Record<Exclude<SurfaceShadow, 'inherit'>, SurfaceShadowRecipe>> = {
+  none: { y: 0, blur: 0, alpha: 0 },
+  soft: { y: 8, blur: 24, alpha: 10 },
+  medium: { y: 14, blur: 36, alpha: 16 },
+  strong: { y: 24, blur: 56, alpha: 26 },
+}
+
+/**
+ * Box-shadow for one surface-shadow recipe. Previews pass a scale below 1 to
+ * shrink the geometry for their smaller canvas while keeping the real ink.
+ * @param recipe - the level's offset / blur / alpha.
+ * @param scale - geometry multiplier (1 = the real interface).
+ * @returns a CSS box-shadow value ('none' for the shadowless recipe).
+ */
+export function surfaceShadowCss(recipe: SurfaceShadowRecipe, scale = 1): string {
+  if (recipe.y === 0) return 'none'
+  const px = (value: number): string => String(Math.round(value * scale * 100) / 100)
+  return `0 ${px(recipe.y)}px ${px(recipe.blur)}px color-mix(in srgb, var(--dsw-static-neutral-bluish-950) ${recipe.alpha}%, transparent)`
+}
+
+/**
+ * Tone-overlay layer per wallpaper-tone level ('inherit' is handled by the
+ * caller). Must be a valid `background-image` layer — a solid gradient, since
+ * a bare color would invalidate the whole background-image declaration.
+ */
+export const WALLPAPER_TONE_CSS: Readonly<Record<string, string>> = {
+  soft: 'linear-gradient(color-mix(in srgb, var(--dsw-static-neutral-bluish-950) 16%, transparent), color-mix(in srgb, var(--dsw-static-neutral-bluish-950) 16%, transparent))',
+  dim: 'linear-gradient(color-mix(in srgb, var(--dsw-static-neutral-bluish-950) 34%, transparent), color-mix(in srgb, var(--dsw-static-neutral-bluish-950) 34%, transparent))',
+  bright: 'linear-gradient(color-mix(in srgb, var(--dsw-static-neutral-bluish-00) 12%, transparent), color-mix(in srgb, var(--dsw-static-neutral-bluish-00) 12%, transparent))',
+}
+
 /** Blur radius + saturation per glass level (mica ≈ subtle static tint, frosted ≈ strong acrylic). */
 export const GLASS_LEVELS: Readonly<Record<GlassLevel, { blur: number; saturate: number }>> = {
   off: { blur: 0, saturate: 1 },
@@ -186,6 +232,19 @@ export function resolveGlass(raw: Partial<CustomThemeConfig> | undefined): { blu
     : base.blur
   return { blur: explicit, saturate: base.saturate }
 }
+
+/**
+ * Whether the loader layers pin the blur radius: a `wallpaperBlur` set
+ * explicitly by the raw layer or by the preset outranks every glass level's
+ * default radius, including one chosen later in the settings section.
+ * @param raw - the profile-level plugin config.
+ * @param preset - the resolved preset partial (undefined when none matched).
+ * @returns true when an explicit radius must survive section overlays.
+ */
+export const hasExplicitBlur = (
+  raw: Partial<CustomThemeConfig> | undefined,
+  preset: Partial<CustomThemeConfig> | undefined,
+): boolean => typeof raw?.wallpaperBlur === 'number' || typeof preset?.wallpaperBlur === 'number'
 
 /**
  * Shipped defaults: deliberately neutral — no wallpaper, stock blue accent,
@@ -301,7 +360,14 @@ export function normalizeConfig(
     ? surfaceOpacity
     : toPercent(merged.darkSurfaceOpacity, surfaceOpacity)
   const glass = isGlassLevel(merged.glass) ? merged.glass : DEFAULTS.glass
-  const { blur } = resolveGlass(raw)
+  // The radius follows the effective glass level. Only a layer that sets
+  // `wallpaperBlur` explicitly pins it (the raw layer outranks the preset), so
+  // a preset's `glass` reaches the blur exactly like a raw `glass` does.
+  const { blur } = resolveGlass(
+    typeof raw?.wallpaperBlur === 'number' ? raw
+      : typeof preset?.wallpaperBlur === 'number' ? preset
+        : { glass },
+  )
   return {
     preset: cleanString(merged.preset, DEFAULTS.preset),
     wallpaper: cleanString(merged.wallpaper, DEFAULTS.wallpaper),

@@ -96,15 +96,15 @@ describe('G6 / G8 / G11 / G12 — tiers, sheen pause, transitions, rim boost', (
   it('normalises the shadow to the reference and drops the tier multiplier', () => {
     applyLiquidGlass(enabled)
     const root = document.documentElement
-    // Default 60 → 14 / 84 / 36%: the slider is now calibrated so 17 lands on
-    // the reference Shadow(radius 24dp, offsetY 4dp, black 10.2%).
-    expect(root.style.getPropertyValue('--dsu-lg-shadow-y')).toBe('14px')
-    expect(root.style.getPropertyValue('--dsu-lg-shadow-b')).toBe('84px')
-    expect(root.style.getPropertyValue('--dsu-lg-shadow-a')).toBe('0.360')
-    applyLiquidGlass({ ...enabled, liquidGlassShadow: 17 })
+    // Default 60 → 4 / 24 / 10.2%: the slider's default is the reference
+    // Shadow(radius 24dp, offsetY 4dp, black 10.2%), not 3.5× it.
     expect(root.style.getPropertyValue('--dsu-lg-shadow-y')).toBe('4px')
     expect(root.style.getPropertyValue('--dsu-lg-shadow-b')).toBe('24px')
     expect(root.style.getPropertyValue('--dsu-lg-shadow-a')).toBe('0.102')
+    applyLiquidGlass({ ...enabled, liquidGlassShadow: 100 })
+    expect(root.style.getPropertyValue('--dsu-lg-shadow-y')).toBe('7px')
+    expect(root.style.getPropertyValue('--dsu-lg-shadow-b')).toBe('40px')
+    expect(root.style.getPropertyValue('--dsu-lg-shadow-a')).toBe('0.170')
     const css = styleText()
     expect(css).toContain('--dsu-lg-fill-mul:1.6')
     expect(css).toContain('--dsu-lg-blur-mul:.7')
@@ -217,5 +217,34 @@ describe('theme + accent switching', () => {
     expect(document.documentElement.hasAttribute('data-dsu-lg')).toBe(false)
     expect(document.documentElement.hasAttribute('data-dsu-lg-sheen')).toBe(false)
     expect(document.documentElement.hasAttribute('data-dsu-lg-dialog')).toBe(false)
+  })
+})
+
+describe('positioning — a surface is only boxed where the Host gives it no position', () => {
+  const layerRule = /^@layer\{(.*)\}$/m
+
+  it('emits the position:relative anchor once, inside a cascade layer', () => {
+    applyLiquidGlass(enabled)
+    const css = styleText()
+    // Every pseudo surface, gated, and nothing but the anchor in the layer.
+    expect(css.match(layerRule)?.[1]).toBe(
+      "html[data-dsu-lg='1'][data-dsu-lg-dialog='1'] [role=dialog],"
+      + "html[data-dsu-lg='1'][data-dsu-lg-menu='1'] [role=menu],"
+      + "html[data-dsu-lg='1'][data-dsu-lg-composer='1'] [class*='_composerSeat'] [class*='_card']{position:relative}",
+    )
+    // Unlayered, that rule outranked the host's `.rezYhW_menu { position: fixed }`
+    // and dropped the sub-agent popover into normal flow at the end of <body>.
+    expect(css.replace(layerRule, '')).not.toContain('position:relative')
+  })
+
+  it('keeps the radius rules unlayered and free of any anchor', () => {
+    applyLiquidGlass(enabled)
+    const css = styleText().replace(layerRule, '')
+    const radiusRules = [...css.matchAll(/^([^{]+)\{(border-radius:[^}]*)\}$/gm)]
+    expect(radiusRules.map(match => [match[1], match[2]])).toEqual([
+      ["html[data-dsu-lg='1'][data-dsu-lg-dialog='1'] [role=dialog]", 'border-radius:calc(var(--dsu-lg-radius, 24px) * 1)!important'],
+      ["html[data-dsu-lg='1'][data-dsu-lg-menu='1'] [role=menu]", 'border-radius:calc(var(--dsu-lg-radius, 24px) * .67)!important'],
+      ["html[data-dsu-lg='1'][data-dsu-lg-composer='1'] [class*='_composerSeat'] [class*='_card']", 'border-radius:calc(var(--dsu-lg-radius, 24px) * 1.17)!important'],
+    ])
   })
 })

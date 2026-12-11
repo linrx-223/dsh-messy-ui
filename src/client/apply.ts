@@ -13,31 +13,19 @@
  * a pure gradient theme with no wallpaper still activates.
  */
 import type { CustomThemeConfig } from './config.ts'
-import { clampNumber, cleanString, DEFAULTS, GLASS_LEVELS } from './config.ts'
+import {
+  clampNumber, cleanString, CORNER_RADIUS_PX, DEFAULTS, GLASS_LEVELS,
+  SURFACE_SHADOW_RECIPE, surfaceShadowCss, WALLPAPER_TONE_CSS,
+} from './config.ts'
 import { applyLiquidGlass, disableLiquidGlass } from './liquid-glass/liquid-glass.ts'
 import { dominantColorFromRgba } from './color.ts'
 
 const CUSTOM_STYLE_ID = 'dsh-ui-custom-css'
 
-/** Corner radius px per level ('inherit' is handled by the caller). */
-const CORNER_RADIUS_PX: Readonly<Record<string, number>> = { sm: 6, md: 10, lg: 14, xl: 18 }
-
 /** Box-shadow string per surface-shadow level ('inherit' is handled by the caller). */
-const SURFACE_SHADOW_CSS: Readonly<Record<string, string>> = {
-  none: 'none',
-  soft: '0 8px 24px color-mix(in srgb, var(--dsw-static-neutral-bluish-950) 10%, transparent)',
-  medium: '0 14px 36px color-mix(in srgb, var(--dsw-static-neutral-bluish-950) 16%, transparent)',
-  strong: '0 24px 56px color-mix(in srgb, var(--dsw-static-neutral-bluish-950) 26%, transparent)',
-}
-
-/** Tone-overlay layer per wallpaper-tone level ('inherit' is handled by the
- * caller). Must be a valid `background-image` layer — a solid gradient, since
- * a bare color would invalidate the whole background-image declaration. */
-const WALLPAPER_TONE_CSS: Readonly<Record<string, string>> = {
-  soft: 'linear-gradient(color-mix(in srgb, var(--dsw-static-neutral-bluish-950) 16%, transparent), color-mix(in srgb, var(--dsw-static-neutral-bluish-950) 16%, transparent))',
-  dim: 'linear-gradient(color-mix(in srgb, var(--dsw-static-neutral-bluish-950) 34%, transparent), color-mix(in srgb, var(--dsw-static-neutral-bluish-950) 34%, transparent))',
-  bright: 'linear-gradient(color-mix(in srgb, var(--dsw-static-neutral-bluish-00) 12%, transparent), color-mix(in srgb, var(--dsw-static-neutral-bluish-00) 12%, transparent))',
-}
+const SURFACE_SHADOW_CSS: Readonly<Record<string, string>> = Object.fromEntries(
+  Object.entries(SURFACE_SHADOW_RECIPE).map(([level, recipe]) => [level, surfaceShadowCss(recipe)]),
+)
 
 /** Escapes a wallpaper string for embedding inside `url("…")`. */
 const escapeUrl = (text: string): string => text.replaceAll('"', '\\"')

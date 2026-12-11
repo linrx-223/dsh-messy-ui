@@ -5,10 +5,10 @@
  * fields absent while loading/unavailable fall back to the loader config.
  */
 import {
-  isCornerRadius, isFocusGlow, isSurfaceShadow, isWallpaperTone,
+  isCornerRadius, isFocusGlow, isSurfaceShadow, isWallpaperTone, resolveGlass,
   type CustomThemeConfig, type GlassLevel,
 } from './config.ts'
-import { normalizeLiquidGlass } from './liquid-glass/fields.ts'
+import { LG_FIELDS, normalizeLiquidGlass, type LiquidGlassConfig } from './liquid-glass/fields.ts'
 import type { ThemeSection } from '../shared.ts'
 
 const GLASS_LEVELS: readonly string[] = ['off', 'light', 'frosted', 'mica']
@@ -16,15 +16,37 @@ const GLASS_LEVELS: readonly string[] = ['off', 'light', 'frosted', 'mica']
 const isGlassLevel = (value: unknown): value is GlassLevel =>
   typeof value === 'string' && GLASS_LEVELS.includes(value)
 
+/** How the loader layer constrains the section overlay. */
+export interface ThemeOverlay {
+  /**
+   * The loader layers set `wallpaperBlur` explicitly. That radius outranks
+   * every glass level's default, so a section `glass` still changes the level
+   * without silently rewriting the pinned radius.
+   */
+  pinnedBlur?: boolean
+}
+
+/** The material fields the section actually carries (absent ones stay absent). */
+function presentLiquidGlass(section: ThemeSection): Partial<LiquidGlassConfig> {
+  const out: Partial<LiquidGlassConfig> = {}
+  for (const field of LG_FIELDS) {
+    const value = section[field]
+    if (value !== undefined) (out as Record<string, unknown>)[field] = value
+  }
+  return out
+}
+
 /**
  * Merge a theme section over the normalized loader config.
  * @param normalized - the loader-layer normalized config (fallback).
  * @param section - the settings scope's resolved theme section.
+ * @param overlay - what the loader layer pins regardless of the section.
  * @returns the effective config the applier should render.
  */
 export function configFromThemeSection(
   normalized: CustomThemeConfig,
   section: ThemeSection | undefined,
+  overlay: ThemeOverlay = {},
 ): CustomThemeConfig {
   if (section === undefined) return normalized
   // darkSurfaceOpacity is the only optional CustomThemeConfig field; spread it
@@ -36,15 +58,19 @@ export function configFromThemeSection(
   // the loader wallpaper, never silently disable the whole theme.
   const stringField = (value: string | undefined, fallback: string): string =>
     value !== undefined && value !== '' ? value : fallback
+  const glass = isGlassLevel(section.glass) ? section.glass : normalized.glass
   return {
     ...rest,
+    // The blur radius follows the effective glass level (light 6 / frosted 14 /
+    // mica 22) unless the loader layer pinned it explicitly.
+    wallpaperBlur: resolveGlass({ glass, wallpaperBlur: overlay.pinnedBlur ? normalized.wallpaperBlur : undefined }).blur,
+    glass,
     // The dark main surface defaults to the LIVE surfaceOpacity: absent an
     // explicit darkSurfaceOpacity override (see index.ts applyTheme dropping
     // it when the raw user layer does not carry it), dragging 表面不透明度
     // moves the dark background too.
     darkSurfaceOpacity: section.darkSurfaceOpacity ?? section.surfaceOpacity ?? darkSurfaceOpacity ?? 100,
     wallpaper: stringField(section.wallpaper, normalized.wallpaper),
-    glass: isGlassLevel(section.glass) ? section.glass : normalized.glass,
     accent: stringField(section.accent, normalized.accent),
     autoAccent: section.autoAccent ?? normalized.autoAccent,
     surfaceOpacity: section.surfaceOpacity ?? normalized.surfaceOpacity,
@@ -67,6 +93,9 @@ export function configFromThemeSection(
     wallpaperTone: isWallpaperTone(section.wallpaperTone) ? section.wallpaperTone : normalized.wallpaperTone,
     darkAccent: stringField(section.darkAccent, normalized.darkAccent),
     // Material knobs live in the same settings document as the theme fields.
-    ...normalizeLiquidGlass(section),
+    // A knob the section leaves absent falls back to the loader layer like
+    // every other field: the appearance draft carries no material fields of
+    // its own, and defaulting them switched the material off on the first edit.
+    ...normalizeLiquidGlass({ ...normalized, ...presentLiquidGlass(section) }),
   }
 }

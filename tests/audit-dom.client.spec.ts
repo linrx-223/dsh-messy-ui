@@ -18,6 +18,7 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
   Menu: () => null,
 }))
 import { KeyCapture } from '../src/client/settings/KeyCapture.tsx'
+import { normalizeConfig } from '../src/client/config.ts'
 import { AppearanceSection } from '../src/client/appearance/AppearanceSection.tsx'
 import { UsagePanel } from '../src/client/usage/UsagePanel.tsx'
 import { UsageOverlay } from '../src/client/usage/UsageOverlay.tsx'
@@ -92,11 +93,14 @@ describe('M11 — KeyCapture honors Tab/Esc/modifiers and announces recording', 
 })
 
 describe('H4 / H10 — preset cards are buttons; removal lives outside; read-only locks', () => {
+  const stockTheme = normalizeConfig({ accent: '#4176e6' }, undefined)
   const baseState = {
     status: 'ready' as const,
     writable: true,
     values: { accent: '#4176e6' },
     draft: { accent: '#4176e6' },
+    draftConfig: stockTheme,
+    shown: stockTheme,
     dirty: false,
     saving: false,
     error: null as 'write' | null,

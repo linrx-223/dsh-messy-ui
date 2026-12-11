@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULTS, normalizeConfig } from '../src/client/config.ts'
 import { configFromThemeSection } from '../src/client/theme-section.ts'
+import type { ThemeSection } from '../src/shared.ts'
 
 const normalized = normalizeConfig(undefined, undefined)
 
@@ -130,5 +131,63 @@ describe('configFromThemeSection', () => {
     // The plugin's shipped defaults are neutral; mapping an empty section
     // over DEFAULTS reproduces DEFAULTS exactly.
     expect(configFromThemeSection(DEFAULTS, undefined)).toEqual(DEFAULTS)
+  })
+})
+
+describe('configFromThemeSection — the section glass level drives the blur radius', () => {
+  const section = (glass: string) => ({ glass }) as ThemeSection
+
+  it('resolves the radius from the glass level the section picks', () => {
+    expect(configFromThemeSection(normalized, section('light')).wallpaperBlur).toBe(6)
+    expect(configFromThemeSection(normalized, section('frosted')).wallpaperBlur).toBe(14)
+    expect(configFromThemeSection(normalized, section('mica')).wallpaperBlur).toBe(22)
+    expect(configFromThemeSection(normalized, section('off')).wallpaperBlur).toBe(0)
+  })
+
+  it('keeps a radius the loader layer set explicitly', () => {
+    const pinned = { ...normalized, wallpaperBlur: 9 }
+    expect(configFromThemeSection(pinned, section('mica'), { pinnedBlur: true }).wallpaperBlur).toBe(9)
+    expect(configFromThemeSection(pinned, section('mica'), { pinnedBlur: true }).glass).toBe('mica')
+  })
+
+  it('falls back to the loader glass, radius included, when the section has no valid level', () => {
+    const micaLoader = normalizeConfig({ glass: 'mica' }, undefined)
+    const config = configFromThemeSection(micaLoader, { glass: 'banana' } as unknown as ThemeSection)
+    expect(config.glass).toBe('mica')
+    expect(config.wallpaperBlur).toBe(22)
+  })
+
+  it('returns the loader config itself when the section is absent', () => {
+    expect(configFromThemeSection(normalized, undefined, { pinnedBlur: true })).toBe(normalized)
+  })
+})
+
+describe('configFromThemeSection — material knobs fall back to the loader layer', () => {
+  const materialLoader = normalizeConfig(
+    { liquidGlassEnabled: true, liquidGlassBase: 20, liquidGlassBlur: 3, liquidGlassSurfaceSidebar: true },
+    undefined,
+  )
+
+  it('keeps the liquid-glass material for a section that carries no material fields', () => {
+    // The appearance draft holds theme fields only; defaulting the absent
+    // material knobs switched the material off on the first edit.
+    const config = configFromThemeSection(materialLoader, { accent: '#123456' } as ThemeSection)
+    expect(config.accent).toBe('#123456')
+    expect(config.liquidGlassEnabled).toBe(true)
+    expect(config.liquidGlassBase).toBe(20)
+    expect(config.liquidGlassBlur).toBe(3)
+    expect(config.liquidGlassSurfaceSidebar).toBe(true)
+  })
+
+  it('lets a material field the section does carry win', () => {
+    expect(configFromThemeSection(materialLoader, { liquidGlassEnabled: false } as ThemeSection).liquidGlassEnabled).toBe(false)
+    expect(configFromThemeSection(materialLoader, { liquidGlassBase: 35 } as ThemeSection).liquidGlassBase).toBe(35)
+    expect(configFromThemeSection(materialLoader, { liquidGlassSurfaceSidebar: false } as ThemeSection).liquidGlassSurfaceSidebar).toBe(false)
+    // An undefined value is "absent", not an override.
+    expect(configFromThemeSection(materialLoader, { liquidGlassSurfaceSidebar: undefined } as ThemeSection).liquidGlassSurfaceSidebar).toBe(true)
+  })
+
+  it('leaves the material off for a loader layer that never enabled it', () => {
+    expect(configFromThemeSection(normalized, { accent: '#123456' } as ThemeSection).liquidGlassEnabled).toBe(false)
   })
 })

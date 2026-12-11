@@ -87,7 +87,19 @@ Dsh-messy-ui 是一个纯前端插件，它为用户提供了浮动历史记录�
 
 更多美术选择后续会扩展进这份列表 —— 见 `src/client/presets.ts`。
 
-**玻璃档位** —— `glass` 是透明度的开关；显式设置 `wallpaperBlur`
+预设画廊的每张卡都是一张**缩略窗口**，不是色卡：它按真实界面的绘制顺序层层叠出
+（画布 → 主体表面 → 壁纸 → 色调 → 渐变 → 暗色遮罩 → 窗口框 → 两列各自的半透明填充），
+明暗、色相与透明度由此与点开后的界面一致（浅色/深色两种主题下同样成立）。缩略图不
+模拟液态玻璃材质本身（模糊、折射、高光），那部分由「迷你预览」的会话区体现。
+
+**点击即应用**：点一张卡会立刻把该预设应用到整个界面，并把它的值载入下方设置项
+（壁纸清空，渐变作为底色）；卡片随即标记「当前」，并用**屏幕上的实际主题**绘制——
+拖动滑块微调时它继续跟着变，而不是退回出厂值。满意点「保存」持久化，不满意点
+「取消预览」还原为已保存的主题（此时「当前」回到已保存主题对应的预设）。
+「随机灵感」生成的主题不属于任何一张卡，因此不会标记「当前」。
+
+**玻璃档位** —— `glass` 是透明度的开关；未显式设置 `wallpaperBlur` 时，
+模糊半径由档位决定（预设点击同样走这条解析）；显式设置 `wallpaperBlur`
 时总是优先于档位的默认半径：
 
 | 档位 | 模糊 | 饱和度 | 气质 |
@@ -301,7 +313,13 @@ pnpm test     # vitest：149 项测试（含 DSH 0.1.2 模块表下的加载回�
 - 样式表（custom.module.css）消费这些变量，用比主题表更高优先级的选择器
   在 `body` / `body[data-ds-dark-theme]` 上重新声明主题 token，插件总是
   赢得级联，且不修改任何插件或 shell 源码。
-- 毛玻璃给 `#root` 加 `backdrop-filter`，半透明表面透过它显示壁纸。
+- 毛玻璃给 `#root` 加 `backdrop-filter`，半透明表面透过它显示壁纸。液态玻璃
+  材质开启时，`#root` 的这一层会被关闭（材质在每个表面上自己采样背景，第二层
+  全屏模糊会抹掉它要位移的细节），表面透明度改由材质按 `100 - liquidGlassBase`
+  缩放。
+- 外观页的预设缩略图与迷你预览共用一套纯绘制模型（`preset-preview.ts`）：把
+  `CustomThemeConfig` 变成 `--pv-*` 自定义属性，样式表据此按真实层数作画，因此
+  预览不能与点开后的界面各说各话。
 - 聊天列旋钮依赖 `ConversationRoot` 读取
   `var(--dsw-chat-surface, var(--dsw-alias-bg-base))` —— 一行完全向后兼容
   的回退写法（没有该 token 的原生 Harness 行为与之前完全一致），见
@@ -416,8 +434,26 @@ it):
 
 More art choices will extend this list — see `src/client/presets.ts`.
 
+Every card in the gallery is a **miniature window**, not a swatch: it layers the
+real interface's paint order (canvas → body surface → wallpaper → tone →
+gradient → dark scrim → frame → the two columns' translucent fills), so its
+lightness, hue and translucency match the interface after the click — in both
+the light and the dark theme. The thumbnail does not model the liquid-glass
+material itself (blur, refraction, specular rim); the mini preview's chat area
+shows that.
+
+**Click applies immediately** — clicking a card applies the preset to the whole
+interface and loads its values into the form below (wallpaper cleared, the
+gradient becomes the base). The card is tagged 「当前」 and painted from **the
+theme actually on screen**, so it keeps mirroring the draft while you tune the
+sliders instead of falling back to factory values. 「保存」 persists it;
+「取消预览」 reverts to the saved theme (the marker then returns to that
+theme's preset). A theme from 「随机灵感」 belongs to no card, so no card is
+marked.
+
 **Glass levels** — `glass` is the translucency switch; an explicit
-`wallpaperBlur` always overrides the level's default radius:
+`wallpaperBlur` always overrides the level's default radius. Without one, the
+level decides the blur — preset clicks resolve through the same path:
 
 | Level | Blur | Saturation | Vibe |
 | --- | --- | --- | --- |
@@ -634,7 +670,7 @@ installs never need to build.
 ```bash
 pnpm install
 pnpm build    # tsc refreshes lib/types declarations + tsdown bundles lib/
-pnpm test     # vitest: 149 tests (incl. the DSH 0.1.2 module-table load regression)
+pnpm test     # vitest: 276 tests (incl. the DSH 0.1.2 module-table load regression)
 ```
 
 The build is self-contained (`tsdown.config.ts` no longer imports anything
@@ -657,7 +693,14 @@ test suite and the bundle regression are the acceptance gates.
   out-specify the theme sheets, so the plugin always wins the cascade — no
   plugin or shell source is modified.
 - Frosted glass adds `backdrop-filter` to `#root`, and translucent surfaces
-  show the wallpaper through it.
+  show the wallpaper through it. With the liquid-glass material on, that
+  `#root` layer is switched off (the material samples the backdrop per surface;
+  a second full-screen blur would erase the detail it displaces), and the
+  material scales each surface opacity by `100 - liquidGlassBase`.
+- The appearance page's preset thumbnails and the mini preview share one pure
+  paint model (`preset-preview.ts`): it turns a `CustomThemeConfig` into
+  `--pv-*` custom properties and the stylesheets paint the real layer stack
+  from them, so a preview cannot disagree with the interface after the click.
 - The chat-column knob relies on `ConversationRoot` reading
   `var(--dsw-chat-surface, var(--dsw-alias-bg-base))` — a one-line, fully
   backwards-compatible fallback (stock Harness behavior without the token is

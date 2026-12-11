@@ -3,15 +3,19 @@
  * ui-custom settings scope, projected into a snapshot store the section
  * renders. Values = the scope's resolved theme (user overrides over the
  * loader base); save writes changed fields, reset-all unsets them (reverting
- * to the loader defaults). Preview renders the draft to the document WITHOUT
- * touching the scope — the user decides after seeing the effect; cancel
- * re-applies the saved values.
+ * to the loader defaults).
+ *
+ * Edits are rendered to the document as they happen — a preset click or a
+ * slider drag must show its effect at once — without touching the scope: the
+ * document then shows the draft, 保存 persists it, and 取消预览 re-applies the
+ * saved values. Nothing is written until the user saves.
  */
 import { type SnapshotStore } from '../snapshot-store.ts';
 import type { SettingsScope } from '@deepseek-ai/dsh-client-runtime/client';
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots';
 import type { CustomThemeConfig } from '../config.ts';
 import type { ThemeSection } from '../../shared.ts';
+import { type ThemeOverlay } from '../theme-section.ts';
 /** The theme fields the form edits. */
 export type ThemeField = 'wallpaper' | 'glass' | 'accent' | 'autoAccent' | 'surfaceOpacity' | 'sidebarOpacity' | 'chatSurfaceOpacity' | 'inputOpacity' | 'codeBlockOpacity' | 'darkSurfaceOpacity' | 'gradient' | 'darkScrim' | 'fontFamily' | 'codeFontFamily' | 'fontScale' | 'scrollbarAccent' | 'vignette' | 'cornerRadius' | 'surfaceShadow' | 'focusGlow' | 'wallpaperTone' | 'darkAccent';
 /** The parameter groups the appearance page shows as cards (each has a
@@ -36,6 +40,14 @@ export interface AppearanceSettingsState {
     values: ThemeSection;
     /** Staged draft the user is editing. */
     draft: ThemeSection;
+    /** The draft as a full config — what the mini UI paints. */
+    draftConfig: CustomThemeConfig;
+    /**
+     * The config the document shows right now: the draft while a preview is on,
+     * the saved theme otherwise. The gallery's「当前」card is painted from it,
+     * so the thumbnail, the badge and the interface can never disagree.
+     */
+    shown: CustomThemeConfig;
     dirty: boolean;
     saving: boolean;
     /** Non-null when the last write was rejected by the Host (the change was reverted). */
@@ -44,7 +56,7 @@ export interface AppearanceSettingsState {
     previewing: boolean;
     /** The user's own presets (parsed from the settings document). */
     myPresets: readonly MyPreset[];
-    /** The preset the staged theme matches, framed in the gallery (null = none). */
+    /** The preset (shipped or user) the theme on screen currently matches, framed in the gallery (null = none). */
     activePreset: ActivePreset | null;
 }
 /** The settings-section registration face. */
@@ -79,40 +91,64 @@ export declare class AppearanceSettingsController {
     private readonly scope;
     private readonly defaults;
     private readonly onPreview;
+    private readonly overlay;
     readonly store: SnapshotStore<AppearanceSettingsState>;
     private values;
     private draft;
+    /** The saved theme and the draft as full configs (see AppearanceSettingsState.shown). */
+    private valuesConfig;
+    private draftConfig;
+    private shown;
+    /**
+     * The scope's resolved section as last seen. It carries what the draft does
+     * not — the liquid-glass material and the other non-theme settings — so a
+     * draft rendered to the document keeps everything the saved theme has.
+     */
+    private savedSection;
     /** Whether the user staged a field edit; the draft follows the scope until then. */
     private touched;
     private saving;
     private previewing;
+    /**
+     * The gallery card the previewed theme was loaded from. Equality alone
+     * cannot keep a card current: the first slider tick after a preset click
+     * makes the theme equal to no preset, and the「当前」marker would vanish
+     * exactly when the user starts tuning (see recomputeActivePreset).
+     */
+    private source;
     private error;
     /**
      * @param scope - the bound settings scope for the ui-custom namespace.
      * @param defaults - the normalized loader config (fallback for absent fields).
      * @param onPreview - applies a merged config to the document (preview/cancel).
+     * @param overlay - what the loader layer pins regardless of the section.
      */
-    constructor(scope: SettingsScope<ThemeSection>, defaults: CustomThemeConfig, onPreview: (config: CustomThemeConfig) => void);
+    constructor(scope: SettingsScope<ThemeSection>, defaults: CustomThemeConfig, onPreview: (config: CustomThemeConfig) => void, overlay?: ThemeOverlay);
     private sync;
     private dirty;
     private publish;
     /**
-     * The preset (shipped or user) whose full config the staged theme matches —
-     * its card is framed in the gallery so the active theme is visible at a
-     * glance. The draft is the source of truth: it mirrors the saved theme until
-     * the user stages an edit, and once a preset is clicked (staged) or previewed
-     * it reflects exactly the theme the user is working with / looking at.
+     * The preset (shipped or user) whose card is current — framed in the
+     * gallery, painting the theme on screen. That is the preset the theme
+     * equals outright; while a preview is on and the user has tuned the theme
+     * past any preset, it is the card the theme was loaded from, which keeps
+     * mirroring the draft (a slider tick must not blank the marker). Once the
+     * preview is cancelled the document shows the saved theme again, so the
+     * badge follows it (the draft stays staged, but it is no longer what the
+     * user is looking at).
      */
     private recomputeActivePreset;
-    /** True when every theme field of the staged draft equals the preset's. */
+    /** The preset whose every theme field equals the section's, if there is one. */
+    private matchingPreset;
+    /** True when every theme field of the section equals the preset's. */
     private matchesPreset;
-    /** Render a theme section to the document via the injected applier. */
-    private applyTheme;
     /**
      * Render the staged draft to the document immediately and enter preview
      * mode on the first edit — editing a control must have a visible effect
      * without hunting for the 预览 button (保存 still owns persistence, and
-     * 取消预览 restores the saved theme).
+     * 取消预览 restores the saved theme). The draft is layered over the saved
+     * section: it holds theme fields only, so the liquid-glass material and the
+     * other settings survive exactly as a scope write would leave them.
      */
     private applyDraftLive;
     /** Stage one field edit and render it live. */
@@ -120,27 +156,26 @@ export declare class AppearanceSettingsController {
     /** Render the staged draft to the document WITHOUT saving (the scope is untouched). */
     preview(): void;
     /**
-     * Load a preset config into the draft — staging only, no preview. Shipped
+     * Load a preset config into the draft and render it at once. Shipped
      * presets are pure color-gradient themes and ship no wallpaper — the
      * gradient IS the background, so loading one clears the wallpaper instead
      * of letting it dilute the gradient (the saved wallpaper is untouched;
-     * cancelPreview restores it, and the 壁纸 field re-adds it). The user then
-     * enters the preview through the shared 预览 button, exactly like any
-     * manual edit — one unified preview path.
+     * cancelPreview restores it, and the 壁纸 field re-adds it).
      * @param config - the preset's partial config.
+     * @param source - the gallery card this config comes from (null = no card: a random inspiration).
      */
     private loadPresetConfig;
-    /** Load a shipped preset into the draft (staging only — the 预览 button previews). */
+    /** Load a shipped preset into the draft and preview it immediately. */
     applyPreset(id: string): void;
     /** Save the current draft as a user preset (name shown in the gallery). */
     saveMyPreset(name: string): Promise<void>;
     /** Remove one user preset. */
     removeMyPreset(id: string): Promise<void>;
-    /** Load a user preset into the draft (staging only — the 预览 button previews). */
+    /** Load a user preset into the draft and preview it immediately. */
     applyMyPreset(id: string): void;
     /** Load a font pairing (ui + code stacks) into the draft. */
     applyFontPreset(id: string): void;
-    /** Generate a harmonious random theme from the palette algorithm (staged). */
+    /** Generate a harmonious random theme from the palette algorithm and preview it. */
     randomInspiration(): void;
     /** Reset one parameter group to the neutral (stock) defaults. */
     resetGroup(group: ParamGroup): void;

@@ -123,6 +123,34 @@ export declare const isCornerRadius: (value: unknown) => value is CornerRadius;
 export declare const isSurfaceShadow: (value: unknown) => value is SurfaceShadow;
 export declare const isFocusGlow: (value: unknown) => value is FocusGlow;
 export declare const isWallpaperTone: (value: unknown) => value is WallpaperTone;
+/** Corner radius px per level ('inherit' keeps the stock look and is handled by the caller). */
+export declare const CORNER_RADIUS_PX: Readonly<Record<string, number>>;
+/** One surface-shadow recipe: offset-y and blur in px, ink alpha in %. */
+export interface SurfaceShadowRecipe {
+    readonly y: number;
+    readonly blur: number;
+    readonly alpha: number;
+}
+/**
+ * Surface-shadow recipe per level ('inherit' keeps the stock look and is
+ * handled by the caller). Shared by the applier (full size) and the previews
+ * (scaled geometry, same ink).
+ */
+export declare const SURFACE_SHADOW_RECIPE: Readonly<Record<Exclude<SurfaceShadow, 'inherit'>, SurfaceShadowRecipe>>;
+/**
+ * Box-shadow for one surface-shadow recipe. Previews pass a scale below 1 to
+ * shrink the geometry for their smaller canvas while keeping the real ink.
+ * @param recipe - the level's offset / blur / alpha.
+ * @param scale - geometry multiplier (1 = the real interface).
+ * @returns a CSS box-shadow value ('none' for the shadowless recipe).
+ */
+export declare function surfaceShadowCss(recipe: SurfaceShadowRecipe, scale?: number): string;
+/**
+ * Tone-overlay layer per wallpaper-tone level ('inherit' is handled by the
+ * caller). Must be a valid `background-image` layer — a solid gradient, since
+ * a bare color would invalidate the whole background-image declaration.
+ */
+export declare const WALLPAPER_TONE_CSS: Readonly<Record<string, string>>;
 /** Blur radius + saturation per glass level (mica ≈ subtle static tint, frosted ≈ strong acrylic). */
 export declare const GLASS_LEVELS: Readonly<Record<GlassLevel, {
     blur: number;
@@ -139,6 +167,15 @@ export declare function resolveGlass(raw: Partial<CustomThemeConfig> | undefined
     blur: number;
     saturate: number;
 };
+/**
+ * Whether the loader layers pin the blur radius: a `wallpaperBlur` set
+ * explicitly by the raw layer or by the preset outranks every glass level's
+ * default radius, including one chosen later in the settings section.
+ * @param raw - the profile-level plugin config.
+ * @param preset - the resolved preset partial (undefined when none matched).
+ * @returns true when an explicit radius must survive section overlays.
+ */
+export declare const hasExplicitBlur: (raw: Partial<CustomThemeConfig> | undefined, preset: Partial<CustomThemeConfig> | undefined) => boolean;
 /**
  * Shipped defaults: deliberately neutral — no wallpaper, stock blue accent,
  * opaque surfaces. Out of the box the plugin changes nothing; users compose

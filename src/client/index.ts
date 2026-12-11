@@ -35,7 +35,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { SHORTCUT_HANDLERS, modelCatalogOptions, selectModelDirect } from './actions.ts'
 import { applyConfig } from './apply.ts'
 import { installComposerInput } from './composer.ts'
-import { normalizeConfig, resolveFeatures, type CustomThemeConfig, type ShortcutConfig } from './config.ts'
+import { hasExplicitBlur, normalizeConfig, resolveFeatures, type CustomThemeConfig, type ShortcutConfig } from './config.ts'
 import { resolvePreset } from './presets.ts'
 import {
   buildShortcutMap, comboEnabled, isEditableTarget, matchesKeyCombo, parseKeyCombo,
@@ -63,7 +63,7 @@ import { MARKETPLACE_NS, en as marketEn, zh as marketZh } from './marketplace/ma
 import { DEFAULT_MARKETPLACE_URL, deriveMarketplaceSources } from './marketplace/manifest.ts'
 import { MarketplaceController, type MarketplaceInjected } from './marketplace/controller.ts'
 import { MarketplaceTab } from './marketplace/MarketplaceTab.tsx'
-import { configFromThemeSection } from './theme-section.ts'
+import { configFromThemeSection, type ThemeOverlay } from './theme-section.ts'
 import { HISTORY_NS, zh as historyZh, en as historyEn } from './history/history-locales.ts'
 import { HistoryStrip, type HistoryStripInjected } from './history/HistoryStrip.tsx'
 import { HistoryPositionRow, type HistoryPositionRowInjected } from './history/HistoryPositionRow.tsx'
@@ -162,7 +162,11 @@ export function apply(ctx: ClientContext, config?: Partial<CustomThemeConfig>): 
   const settingsRemote = (ctx.remote as unknown as { settings: SettingsRemote }).settings
   const scope = createSettingsScope(settingsRemote, config) as unknown as UiCustomScope
   const presetId = typeof config?.preset === 'string' ? config.preset : ''
-  const normalized = normalizeConfig(config, resolvePreset(presetId))
+  const presetConfig = resolvePreset(presetId)
+  const normalized = normalizeConfig(config, presetConfig)
+  // A blur radius the loader layers set explicitly outranks the glass level
+  // the settings section picks (see theme-section.ts).
+  const overlay: ThemeOverlay = { pinnedBlur: hasExplicitBlur(config, presetConfig) }
   // The runtime settings scope is the only config channel that reaches the
   // browser (the loader config arrives via the host-registered namespace
   // base, never as the apply argument). Its first snapshot arrives
@@ -339,19 +343,20 @@ export function apply(ctx: ClientContext, config?: Partial<CustomThemeConfig>): 
         const { darkSurfaceOpacity: _inherited, ...rest } = snapshot.value
         effective = { ...rest, darkSurfaceOpacity: undefined }
       }
-      applyConfig(configFromThemeSection(normalized, effective))
+      applyConfig(configFromThemeSection(normalized, effective, overlay))
     }
     applyTheme()
     ctx.effect(() => scope.subscribe(applyTheme), 'ui-custom: theme settings sync')
 
     // The 外观 section hosts the theme-preference row (ui-theme, merged via
     // the settings.appearance.item child slot) plus the art-customization
-    // form. Preview renders the staged draft to the document WITHOUT touching
-    // the scope, so the user decides (save / cancel) after seeing the effect.
+    // form. Edits render the draft to the document live WITHOUT touching the
+    // scope, so the user decides (save / cancel) after seeing the effect.
     const appearance = new AppearanceSettingsController(
       scope,
       normalized,
       (config) => applyConfig(config),
+      overlay,
     )
     const { dispose: disposeAppearance, actions: appearanceActions } = appearance.mount()
     ctx.effect(() => () => disposeAppearance(), 'ui-custom: appearance settings scope')

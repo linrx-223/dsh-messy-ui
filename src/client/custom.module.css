@@ -130,6 +130,35 @@ html[data-dsu-lg='1'] body {
   --dsu-space-4: 16px;
 }
 
+/* ── Preview paint tokens ──────────────────────────────────────────────────
+   Inks for the appearance previews (preset thumbnails + mini UI), shared so
+   the two cannot drift apart or from the interface. light-dark() follows the
+   ACTIVE theme, exactly like the columns the applier recolours:
+   - canvas: the shell paints no html background, so the engine's default
+     canvas shows through (white / #121212, measured);
+   - base / side / input: the neutrals the body, the sidebar and the composer
+     are painted with in each theme;
+   - ink: the dark scrim's colour (the applier's rgb(15 17 21)).
+   The two grain tiles stand in for wallpaper detail: the fine one keeps a
+   large gradient from reading flat, the coarse one gives the mini UI's glass
+   something to blur, so the glass level is visible there. Both blend with
+   `overlay`, which is neutral only for a mid-grey in sRGB — the space CSS
+   blends in. SVG filters default to linearRGB, where mid-grey converts to
+   0.735 in sRGB and lightened every dark wash by half (measured), so each
+   filter pins sRGB and centres its mean on 0.5 (slope / 2 + intercept).
+   Declared on body, not :root — the host defines its --dsw-static-* palette on
+   body, and a custom property resolves its var() references where it is
+   declared, so the same block on :root would inherit as invalid. */
+body {
+  --dsu-pv-canvas: light-dark(var(--dsw-static-neutral-bluish-00), #121212);
+  --dsu-pv-base: light-dark(var(--dsw-static-neutral-bluish-00), var(--dsw-static-neutral-bluish-950));
+  --dsu-pv-side: light-dark(var(--dsw-static-neutral-bluish-50), var(--dsw-static-neutral-bluish-950));
+  --dsu-pv-input: light-dark(var(--dsw-static-neutral-bluish-00), var(--dsw-static-neutral-bluish-850));
+  --dsu-pv-ink: var(--dsw-static-neutral-bluish-1000, var(--dsw-static-neutral-bluish-950));
+  --dsu-pv-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cfilter id='n' x='0' y='0' width='1' height='1' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncR type='linear' slope='.05' intercept='.475'/%3E%3CfeFuncG type='linear' slope='.05' intercept='.475'/%3E%3CfeFuncB type='linear' slope='.05' intercept='.475'/%3E%3CfeFuncA type='linear' slope='0' intercept='1'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='96' height='96' filter='url(%23n)'/%3E%3C/svg%3E");
+  --dsu-pv-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n' x='0' y='0' width='1' height='1' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.06' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncR type='linear' slope='.2' intercept='.4'/%3E%3CfeFuncG type='linear' slope='.2' intercept='.4'/%3E%3CfeFuncB type='linear' slope='.2' intercept='.4'/%3E%3CfeFuncA type='linear' slope='0' intercept='1'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
 /* ── Opt-in refinement knobs ────────────────────────────────────────────────
    Each rule only takes effect when the plugin writes the corresponding
    --dsu-* property; an unset var invalidates the declaration and the stock

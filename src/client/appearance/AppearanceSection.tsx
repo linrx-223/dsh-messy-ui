@@ -1,12 +1,13 @@
 /** The 外观 settings section: theme preference (merged) + art customization form. */
 
-import { useMemo, useState, type ReactNode } from 'react'
+import { memo, useCallback, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import type {
   InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, TranslateNS,
 } from '@deepseek-ai/dsh-client-ui-slots'
 import type { AppearanceInjected, ParamGroup, ThemeField } from './controller.ts'
 import { harmonySwatches } from '../color.ts'
-import type { CustomThemeConfig } from '../config.ts'
+import { DEFAULTS } from '../config.ts'
+import { cssSupports, presetPreviewVars, previewMaterialOf, themePreviewVars, type ThemePreviewVars } from '../preset-preview.ts'
 import { PRESETS } from '../presets.ts'
 import { FONT_PRESETS } from '../font-presets.ts'
 import { AppearancePreview } from './AppearancePreview.tsx'
@@ -67,16 +68,18 @@ const TONE_OPTIONS: readonly { id: string; label: RefineLabel }[] = [
   { id: 'bright', label: 'tone.bright' },
 ]
 
-/** Mini color preview for a preset (accent-graded wash; gradient when shipped). */
-const presetPreviewBackground = (config: Partial<CustomThemeConfig>): string => {
-  const accent = typeof config.accent === 'string' && config.accent !== ''
-    ? config.accent
-    : '#4176e6'
-  if (typeof config.gradient === 'string' && config.gradient !== '') {
-    return config.gradient
-  }
-  return `linear-gradient(135deg, ${accent}, ${accent}55)`
-}
+/** Shadow geometry multiplier for the gallery thumbnails (the real window is several times wider). */
+const THUMB_SHADOW_SCALE = 0.25
+
+/** Label of the default glass level (an unknown level reads as the default one). */
+const DEFAULT_GLASS_LABEL: (typeof GLASS_OPTIONS)[number]['label'] =
+  GLASS_OPTIONS.find((option) => option.id === DEFAULTS.glass)?.label ?? 'glass.frosted'
+
+/** Locale key of a preset's glass level. */
+const glassLabelKey = (glass: unknown): (typeof GLASS_OPTIONS)[number]['label'] =>
+  GLASS_OPTIONS.find((option) => option.id === glass)?.label ?? DEFAULT_GLASS_LABEL
+
+const previewStyleOf = (vars: ThemePreviewVars): CSSProperties => vars as CSSProperties
 
 /** One parameter-group card with a "恢复本组默认" action. */
 function GroupCard({
@@ -107,31 +110,67 @@ function GroupCard({
   )
 }
 
-/** One preset-card: a real button (keyboard Enter/Space) with an optional
- * remove action rendered as a sibling — never nested inside the button. */
-function PresetCard({
-  name, description, active, badge, disabled, background, onSelect, onRemove, removeLabel,
-}: {
+/** Props of one preset card. */
+interface PresetCardProps {
+  id: string
   name: string
   description?: string | undefined
+  /** Short label of the preset's glass level, shown beside the name. */
+  glassLabel: string
   active: boolean
   badge: string
   disabled: boolean
-  background: string
-  onSelect: () => void
-  onRemove?: (() => void) | undefined
+  /** The thumbnail's paint model (--pv-* properties; inherited by every part of the card). */
+  previewStyle: CSSProperties
+  onSelect: (id: string) => void
+  onRemove?: ((id: string) => void) | undefined
   removeLabel?: string | undefined
-}) {
+}
+
+/**
+ * One preset-card: a real button (keyboard Enter/Space) with an optional
+ * remove action rendered as a sibling — never nested inside the button. The
+ * thumbnail is a miniature of the real window: the strip is the wallpaper
+ * under the frame (canvas → body surface → gradient → dark scrim → frame
+ * fill), the inset window stacks the columns' translucent fills over it, so
+ * lightness, hue, radius, shadow and accent read the same here as after the
+ * click (see preset-preview.ts).
+ * Memoized: a slider drag re-renders the section on every tick, and only the
+ * card whose paint model changed needs to re-render.
+ */
+const PresetCard = memo(function PresetCard({
+  id, name, description, glassLabel, active, badge, disabled, previewStyle, onSelect, onRemove, removeLabel,
+}: PresetCardProps) {
   return (
     <div className={css.presetItem}>
       <button
         type="button"
         className={`${css.presetCard}${active ? ` ${css.presetCardActive}` : ''}`}
+        style={previewStyle}
         disabled={disabled}
-        onClick={onSelect}
+        aria-pressed={active}
+        onClick={() => onSelect(id)}
       >
-        <span className={css.presetPreview} style={{ background }} />
-        <span className={css.presetName}>{name}</span>
+        <span className={css.presetPreview} aria-hidden="true">
+          <span className={css.presetWindow}>
+            <span className={css.presetSide}>
+              <span className={css.presetNavActive} />
+              <span className={css.presetNavLine} />
+            </span>
+            <span className={css.presetMain}>
+              <span className={css.presetText} />
+              <span className={`${css.presetText} ${css.presetTextShort}`} />
+              <span className={css.presetThumb} />
+              <span className={css.presetComposer}>
+                <span className={css.presetSend} />
+              </span>
+            </span>
+          </span>
+        </span>
+        <span className={css.presetHeading}>
+          <span className={css.presetName}>{name}</span>
+          <span className={css.presetGlass}>{glassLabel}</span>
+        </span>
         {active ? <span className={css.presetBadge}>{badge}</span> : null}
         {description !== undefined ? <span className={css.presetDesc}>{description}</span> : null}
       </button>
@@ -141,14 +180,14 @@ function PresetCard({
           className={css.presetRemove}
           aria-label={removeLabel}
           disabled={disabled}
-          onClick={onRemove}
+          onClick={() => onRemove(id)}
         >
           ✕
         </button>
       ) : null}
     </div>
   )
-}
+})
 
 /**
  * Render the appearance section content.
@@ -171,32 +210,51 @@ export function AppearanceSection({
     typeof draft[field] === 'boolean' ? draft[field] as boolean : fallback
 
   // One-click harmony swatches derived from the current accent (Material-You
-  // style); picking one stages the accent without saving.
-  const accent = str('accent', '#4176e6')
+  // style); picking one applies it live without saving.
+  const accent = str('accent', DEFAULTS.accent)
   const swatches = useMemo(() => harmonySwatches(accent), [accent])
 
-  // A preset click stages its config into the form — the wallpaper clears and
-  // the fields fill in, but nothing is applied yet. The user then previews
-  // through the shared 预览 button, exactly like any manual edit (one unified
-  // preview path); save persists it, cancelPreview reverts.
-  const handlePreset = (id: string): void => {
-    applyPreset(id)
-  }
-  const handleMyPreset = (id: string): void => {
-    applyMyPreset(id)
-  }
+  // A preset click applies its config to the whole interface at once and
+  // loads it into the form (the wallpaper clears so the gradient becomes the
+  // base); save persists it, cancelPreview reverts — the same contract as any
+  // manual edit.
+  const handlePreset = useCallback((id: string): void => { applyPreset(id) }, [applyPreset])
+  const handleMyPreset = useCallback((id: string): void => { applyMyPreset(id) }, [applyMyPreset])
+  const handleRemoveMyPreset = useCallback((id: string): void => { removeMyPreset(id) }, [removeMyPreset])
   const handleSaveMyPreset = (): void => {
     saveMyPreset(presetName)
     setPresetName('')
   }
 
-  // The preview button applies the staged draft to the document and closes the
-  // settings dialog: the user is dropped into a full-app preview with a
-  // floating bar (F2 returns to settings; Apply persists, Cancel reverts).
+  // The 预览 button closes the settings dialog so the user sees the live draft
+  // on the full app, with a floating bar (F2 returns to settings; 保存
+  // persists, 取消预览 reverts).
   const handlePreview = (): void => {
     preview()
     close()
   }
+
+  // Gallery thumbnails are painted in the material context the app runs in
+  // (the liquid-glass material scales every surface alpha), so a card shows
+  // exactly what clicking it yields. Only a change of that context — never a
+  // slider tick — recomputes them.
+  const alphaScale = previewMaterialOf(state.shown).alphaScale
+  const presetThumbs = useMemo(() => Object.fromEntries(PRESETS.map((preset) => [
+    preset.id,
+    previewStyleOf(presetPreviewVars(preset.config, { alphaScale }, THUMB_SHADOW_SCALE, cssSupports)),
+  ])), [alphaScale])
+  const myThumbs = useMemo(() => Object.fromEntries(state.myPresets.map((preset) => [
+    preset.id,
+    previewStyleOf(presetPreviewVars(preset.config, { alphaScale }, THUMB_SHADOW_SCALE, cssSupports)),
+  ])), [state.myPresets, alphaScale])
+  // The「当前」card paints the theme the document shows, never the factory
+  // values — in the same material context, so its surfaces are the ones on screen.
+  const activeStyle = useMemo(
+    () => previewStyleOf(themePreviewVars(state.shown, {
+      material: previewMaterialOf(state.shown), shadowScale: THUMB_SHADOW_SCALE, supports: cssSupports,
+    })),
+    [state.shown],
+  )
 
   // Which font pairing the staged stacks currently match ('' = none).
   const fontPresetId = FONT_PRESETS.find(
@@ -254,11 +312,14 @@ export function AppearanceSection({
             {translator('randomInspiration')}
           </button>
         </div>
-        <AppearancePreview draft={draft} badgeLabel={translator('previewBadge')} />
+        <AppearancePreview config={state.draftConfig} badgeLabel={translator('previewBadge')} />
         <p className={css.hint}>{translator('previewHint')}</p>
       </div>
 
-      {/* Preset gallery: click to stage the preset into the form below. */}
+      {/* Preset gallery: a click applies the preset to the whole interface at
+          once and loads it into the form below; 保存 keeps it, 取消预览
+          reverts. Each thumbnail is painted from the preset's own values, the
+          「当前」card from the theme the document shows. */}
       <div className={css.card}>
         <h3 className={css.cardTitle}>{translator('presetTitle')}</h3>
         <p className={css.hint}>{translator('presetHint')}</p>
@@ -268,13 +329,15 @@ export function AppearanceSection({
             return (
               <PresetCard
                 key={preset.id}
+                id={preset.id}
                 name={translator(preset.nameKey)}
                 description={translator(preset.descriptionKey)}
+                glassLabel={translator(glassLabelKey(preset.config.glass))}
                 active={active}
                 badge={translator('activePreset')}
                 disabled={!editable}
-                background={presetPreviewBackground(preset.config)}
-                onSelect={() => handlePreset(preset.id)}
+                previewStyle={active ? activeStyle : presetThumbs[preset.id]}
+                onSelect={handlePreset}
               />
             )
           })}
@@ -308,14 +371,16 @@ export function AppearanceSection({
               return (
                 <PresetCard
                   key={preset.id}
+                  id={preset.id}
                   name={preset.name}
+                  glassLabel={translator(glassLabelKey(preset.config.glass))}
                   active={active}
                   badge={translator('activePreset')}
                   disabled={!editable}
-                  background={presetPreviewBackground(preset.config)}
-                  onSelect={() => handleMyPreset(preset.id)}
+                  previewStyle={active ? activeStyle : myThumbs[preset.id]}
+                  onSelect={handleMyPreset}
                   removeLabel={translator('removeMyPreset')}
-                  onRemove={() => removeMyPreset(preset.id)}
+                  onRemove={handleRemoveMyPreset}
                 />
               )
             })}
@@ -463,7 +528,7 @@ export function AppearanceSection({
               id="appearance-darkAccent"
               className={css.color}
               type="color"
-              value={str('darkAccent', '') || '#4176e6'}
+              value={str('darkAccent', '') || DEFAULTS.accent}
               disabled={!editable}
               onChange={(event) => setField('darkAccent', event.target.value)}
             />

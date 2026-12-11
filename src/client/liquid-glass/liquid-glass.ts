@@ -61,27 +61,58 @@ function liquidGlassCss(): string {
    * is why the material used to read as fog instead of glass. */
   const backdrop = 'blur(calc(var(--dsu-lg-blur) * var(--dsu-lg-blur-mul, 1))) saturate(var(--dsu-lg-sat)) brightness(var(--dsu-lg-bright)) var(--dsu-lg-lens, )'
   /* Each surface keeps its stock corner proportion; the radius knob scales
-   * all three together instead of forcing one radius on every shape.
-   * Menus are positioned by the Host (CSS anchor positioning: position-anchor
-   * + inset); forcing `position: relative` here detaches them from their
-   * trigger, so menus only get the radius. Dialogs and the composer are laid
-   * out by the shell and need the relative box for the rim/sheen pseudo
-   * layers. */
+   * all three together instead of forcing one radius on every shape. */
   const radiusRules = LG_SURFACES.filter(surface => surface.pseudo).map((surface) => {
     // 24px × 0.67 ≈ the stock 16px menu rounding; the slider scales it from there.
     const factor = surface.key === 'menu' ? '.67' : surface.key === 'composer' ? '1.17' : '1'
-    const anchor = surface.key === 'menu' ? '' : 'position:relative;'
-    return `${gate(surface)}{${anchor}border-radius:calc(var(--dsu-lg-radius, 24px) * ${factor})!important}`
+    // --dsu-lg-r also sizes the rim's corner boxes. It is a rule of its own,
+    // on its own line, so the border-radius rule below stays exactly as it was.
+    return `${gate(surface)}{--dsu-lg-r:calc(var(--dsu-lg-radius, 24px) * ${factor})}\n${gate(surface)}{border-radius:calc(var(--dsu-lg-radius, 24px) * ${factor})!important}`
   }).join('\n')
+  /* The rim/sheen pseudo layers are absolutely positioned, so a surface needs
+   * a positioned box — but only where the Host gives it none. Menus and
+   * anchored popovers (the sub-agent list, the fullscreen market dialog) are
+   * `position: fixed` + `position-anchor`; a cascade layer makes this a pure
+   * default that loses to every unlayered host `position` rule whatever its
+   * specificity. Unlayered it outranked `.rezYhW_menu`, dropped that popover
+   * into normal flow at the end of <body>, and grew the document by the
+   * popover's height, which scrolled the whole shell. */
+  const anchorRule = pseudoParts.length === 0 ? '' : `@layer{${pseudoParts.join(',')}{position:relative}}`
   /* Specular rim: one 1px additive hairline for every surface. The library
-   * draws Highlight(width = 0.5dp, BlendMode.Plus) with |dot(normal, angle)|
-   * strength — all four edges equally bright and clipped inside the outline.
-   * A per-surface gradient lit one diagonal and darkened the other, which is
-   * not a specular edge; 1px is the thinnest stroke a browser can draw. */
+   * draws Highlight(width = 0.5dp, BlendMode.Plus) at White α0.5 with a
+   * strength of |dot(normal, angle)| (angle = 45°, falloff = 1), stroked on
+   * the outline and clipped inside it. On the ring the outward normal's
+   * compass angle θ gives |cos(θ - 135°)|: every straight edge sits at
+   * sin 45° (0.707), the top-left and bottom-right corners rise to 1, and
+   * the other two fall to 0 in the middle of their arc. A flat ring — what
+   * this was — is the one profile the library never draws.
+   * Each corner box carries one conic gradient about its arc centre, which
+   * is that curve exactly where the ring passes; the straight edges are the
+   * flat base colour. The corner layers are opaque over black because the
+   * layer blends additively: black adds no light, so a dark corner really
+   * goes out instead of letting the base show through. */
+  const RIM_ARC = 'var(--dsu-lg-r, 24px)'
+  const rimArc = (notch: boolean): string => {
+    const steps = 13
+    return Array.from({ length: steps }, (_, i) => {
+      const degree = (notch ? 45 : 135) + (i * 90) / (steps - 1)
+      const strength = Math.abs(Math.cos((degree * Math.PI) / 180))
+      return `color-mix(in srgb, black, var(--dsu-lg-rim-color) ${(strength * 100).toFixed(1)}%) ${((i * 90) / (steps - 1)).toFixed(1)}deg`
+    }).join(',')
+  }
   const rimRule = (): string => {
     const parts = pseudoSurfaces.flatMap(surface => gate(surface).split(',')).map(sel => `${sel}::before`)
     if (parts.length === 0) return ''
-    return `${parts.join(',')}{content:'';position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;z-index:3;background:color-mix(in srgb, var(--dsu-lg-rim-color) calc(var(--dsu-lg-rim-a) * var(--dsu-lg-rim-boost, 1) * 50%), transparent);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;mix-blend-mode:plus-lighter}`
+    /* Rim 60 (the slider's default) is the library's α0.5, hence 5/6:
+     * 60 → 35% along the edges and 50% on the lit corners. */
+    return `${parts.join(',')}{content:'';position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;z-index:3;`
+      + `background:conic-gradient(from 270deg at 100% 100%,${rimArc(false)}) 0 0/${RIM_ARC} ${RIM_ARC} no-repeat,`
+      + `conic-gradient(from 0deg at 0 100%,${rimArc(true)}) 100% 0/${RIM_ARC} ${RIM_ARC} no-repeat,`
+      + `conic-gradient(from 90deg at 0 0,${rimArc(false)}) 100% 100%/${RIM_ARC} ${RIM_ARC} no-repeat,`
+      + `conic-gradient(from 180deg at 100% 0,${rimArc(true)}) 0 100%/${RIM_ARC} ${RIM_ARC} no-repeat,`
+      + `color-mix(in srgb, var(--dsu-lg-rim-color) 70.7%, transparent);`
+      + `background-origin:border-box;opacity:calc(var(--dsu-lg-rim-a) * var(--dsu-lg-rim-boost, 1) * .8333);`
+      + `-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;mix-blend-mode:plus-lighter}`
   }
   /* Mask that keeps a layer inside the 1px border ring — the rim and the
    * sheen both live there, never over the glass face. */
@@ -112,6 +143,7 @@ html[${LG_FLAG}='1'][data-dsu-lg-menu='1'] [role='menu'],
 html[${LG_FLAG}='1'][data-dsu-lg-composer='1'] [class*='_composerSeat'] [class*='_card']{transition:transform .18s cubic-bezier(.2,.9,.2,1.2);transform:translate(calc(var(--dsu-lg-drag-x, 0px) * .05),calc(var(--dsu-lg-drag-y, 0px) * .05)) scale(calc(1 + var(--dsu-lg-press, 0) * .02))}
 html[${LG_FLAG}='1'][data-dsu-lg-dialog='1'] body:not([data-ds-dark-theme]) [role='dialog']{text-shadow:0 1px 0 color-mix(in srgb, var(--dsu-lg-edge) 12%, transparent)}
 ${radiusRules}
+${anchorRule}
 ${rimRule()}
 ${pseudoAfter}{content:'';position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;z-index:3;background:radial-gradient(90% 60% at 18% 6%, color-mix(in srgb, var(--dsu-lg-rim-color) calc(var(--dsu-lg-sheen-a) * 85%), transparent), transparent 68%),radial-gradient(80% 55% at 82% 94%, color-mix(in srgb, var(--dsu-lg-rim-color) calc(var(--dsu-lg-sheen-a) * 45%), transparent), transparent 66%);${ringMask};mix-blend-mode:plus-lighter;animation:dsuLgSheen var(--dsu-lg-sheen-dur) ease-in-out infinite alternate;animation-play-state:paused}
 ${pseudoAfterRun}{animation-play-state:running}
@@ -171,11 +203,12 @@ function writeLiquidVars(root: HTMLElement, lg: LiquidGlassConfig): void {
   set('--dsu-lg-sheen-dur', `${lg.liquidGlassSheenSpeed}s`)
   set('--dsu-lg-radius', `${lg.liquidGlassRadius}px`)
   set('--dsu-lg-depth-a', lg.liquidGlassDepth ? '.22' : '0')
-  /* Shadow calibrated to the reference: slider 17 → offsetY 4 / blur 24 /
-   * black 10.2%, i.e. Shadow(radius = 24dp, offsetY = radius/6, α0.1). */
-  set('--dsu-lg-shadow-y', `${Math.round(lg.liquidGlassShadow * 0.24)}px`)
-  set('--dsu-lg-shadow-b', `${Math.round(lg.liquidGlassShadow * 1.4)}px`)
-  set('--dsu-lg-shadow-a', lg.liquidGlassShadow > 0 ? (lg.liquidGlassShadow / 100 * 0.6).toFixed(3) : '0')
+  /* Shadow calibrated so the slider's default (60) is the library's
+   * Shadow(radius = 24dp, offsetY = radius/6, black α0.1): 4 / 24 / 10.2%.
+   * The presets keep their order around it (45 / 60 / 80). */
+  set('--dsu-lg-shadow-y', `${Math.round(lg.liquidGlassShadow / 15)}px`)
+  set('--dsu-lg-shadow-b', `${Math.round(lg.liquidGlassShadow * 0.4)}px`)
+  set('--dsu-lg-shadow-a', lg.liquidGlassShadow > 0 ? (lg.liquidGlassShadow * 0.0017).toFixed(3) : '0')
 }
 
 /** Apply the material to the document. */
@@ -295,26 +328,41 @@ function liquidLensDefs(): Element {
 }
 
 /**
- * Rasterise the displacement map for one rounded rectangle: R = x offset,
- * G = y offset, 128 = neutral. Four details follow the library's shader and
- * are what make the edge read as a folded lens rather than a smear:
- * the profile is `circleMap(x) = 1 - sqrt(1 - x²)` (infinite slope at the
- * border), the normal is the SDF gradient of the rounded rect with an
- * inflated corner radius, `dome` folds the radial direction into that normal
- * (the depth effect), and the offsets point inward (the caller negates the
- * displacement scale), so the band samples backdrop that lies inside the
- * border box instead of the clamped pixels beyond it.
+ * Rasterise the displacement maps for one rounded rectangle: R = x offset,
+ * G = y offset, 128 = neutral, alpha opaque (a map with a translucent alpha
+ * loses channel precision on its way through the filter, so one map carries
+ * one vector). Five details follow the library's shader and are what make
+ * the edge read as a folded lens rather than a smear: the profile is
+ * `circleMap(x) = 1 - sqrt(1 - x²)` (infinite slope at the border), the
+ * normal is the SDF gradient of the rounded rect with an inflated corner
+ * radius, `dome` folds the radial direction into that normal (the depth
+ * effect), the offsets point inward (the caller negates the displacement
+ * scale), so the band samples backdrop that lies inside the border box
+ * instead of the clamped pixels beyond it, and the dispersion scales with
+ * `(x·y)/(hx·hy)` — zero on the axes, whole in the corners — which is where
+ * the library's fringes live.
+ *
+ * `ratio` is dispersion ÷ refraction. Zero yields the plain map alone.
+ * Otherwise the plain map carries the green field and the red map the red
+ * one, both divided by 1 + ratio so the widest field still fits a channel;
+ * blue is 2·green − red and is derived from the two in the filter.
  */
-function buildLensMap(width: number, height: number, radius: number, band: number, dome: boolean): string {
+function buildLensMaps(width: number, height: number, radius: number, band: number, dome: boolean, ratio: number): { plain: string; red: string } {
   const cw = Math.max(2, Math.round(width))
   const ch = Math.max(2, Math.round(height))
-  const canvas = document.createElement('canvas')
-  canvas.width = cw
-  canvas.height = ch
-  const context = canvas.getContext('2d')
-  if (context === null) return ''
-  const image = context.createImageData(cw, ch)
-  const data = image.data
+  const raster = (): [HTMLCanvasElement, ImageData | null] => {
+    const canvas = document.createElement('canvas')
+    canvas.width = cw
+    canvas.height = ch
+    return [canvas, canvas.getContext('2d')?.createImageData(cw, ch) ?? null]
+  }
+  const split = ratio > 0
+  const [plainCanvas, plainRaster] = raster()
+  const redPair = split ? raster() : null
+  if (plainRaster === null || (redPair !== null && redPair[1] === null)) return { plain: '', red: '' }
+  const plain = plainRaster.data
+  /* Without dispersion both names point at the one buffer. */
+  const red = redPair !== null && redPair[1] !== null ? redPair[1].data : plain
   const r = Math.max(0, Math.min(radius, cw / 2, ch / 2))
   const halfW = cw / 2
   const halfH = ch / 2
@@ -324,25 +372,38 @@ function buildLensMap(width: number, height: number, radius: number, band: numbe
    * abruptly where two corner arcs meet; the inflated one turns it smoothly,
    * which keeps the band from pinching at the corners. */
   const gr = Math.min(r * 1.5, Math.min(halfW, halfH))
+  /* Both maps are divided by the widest field, 1 + ratio. */
+  const span = 1 + ratio
+  const channel = (value: number): number => Math.max(0, Math.min(255, Math.round(128 + value * 127)))
   for (let y = 0; y < ch; y++) {
     const cy = y + 0.5 - halfH
     const py = Math.abs(cy) - (halfH - r)
     const qy = Math.abs(cy) - (halfH - gr)
     const sy = cy < 0 ? -1 : 1
     for (let x = 0; x < cw; x++) {
+      const i = (y * cw + x) * 4
+      plain[i] = 128
+      plain[i + 1] = 128
+      plain[i + 2] = 128
+      plain[i + 3] = 255
+      red[i] = 128
+      red[i + 1] = 128
+      red[i + 2] = 128
+      red[i + 3] = 255
       const cx = x + 0.5 - halfW
       const px = Math.abs(cx) - (halfW - r)
-      const qx = Math.abs(cx) - (halfW - gr)
-      const sx = cx < 0 ? -1 : 1
       const depth = -(Math.hypot(Math.max(px, 0), Math.max(py, 0)) + Math.min(Math.max(px, py), 0) - r)
+      /* Outside the shape, or deeper than the band: neutral. It is what the
+       * full computation yields there anyway, and it lets the bulk of a large
+       * surface skip the normal entirely. */
+      if (depth < 0 || depth >= bandPx) continue
       /* circleMap: the slope at the border is infinite, so the outermost
        * pixels fold instead of easing in (the old smoothstep blurred the
        * fold into the band). */
-      let t = 0
-      if (depth >= 0 && depth < bandPx) {
-        const u = 1 - depth / bandPx
-        t = 1 - Math.sqrt(1 - u * u)
-      }
+      const u = 1 - depth / bandPx
+      const t = 1 - Math.sqrt(1 - u * u)
+      const qx = Math.abs(cx) - (halfW - gr)
+      const sx = cx < 0 ? -1 : 1
       let nx: number
       let ny: number
       if (qx >= 0 || qy >= 0) {
@@ -368,15 +429,24 @@ function buildLensMap(width: number, height: number, radius: number, band: numbe
       const finalLength = Math.hypot(nx, ny) || 1
       nx /= finalLength
       ny /= finalLength
-      const i = (y * cw + x) * 4
-      data[i] = Math.max(0, Math.min(255, Math.round(128 + nx * t * 127)))
-      data[i + 1] = Math.max(0, Math.min(255, Math.round(128 + ny * t * 127)))
-      data[i + 2] = 128
-      data[i + 3] = 255
+      plain[i] = channel(nx * t / span)
+      plain[i + 1] = channel(ny * t / span)
+      if (split) {
+        /* The split is clamped at zero so no channel ever samples outward. */
+        const spread = t * Math.max(0, 1 + ratio * ((cx * cy) / (halfW * halfH))) / span
+        red[i] = channel(nx * spread)
+        red[i + 1] = channel(ny * spread)
+      }
     }
   }
-  context.putImageData(image, 0, 0)
-  return canvas.toDataURL('image/png')
+  const encode = (canvas: HTMLCanvasElement, image: ImageData): string => {
+    canvas.getContext('2d')?.putImageData(image, 0, 0)
+    return canvas.toDataURL('image/png')
+  }
+  return {
+    plain: encode(plainCanvas, plainRaster),
+    red: redPair !== null && redPair[1] !== null ? encode(redPair[0], redPair[1]) : '',
+  }
 }
 
 /** (Re)build the refraction filter for one element. */
@@ -391,8 +461,8 @@ function applyLensTo(el: HTMLElement, lg: LiquidGlassConfig): void {
   const signature = `${Math.round(rect.width)}x${Math.round(rect.height)}r${Math.round(radius)}b${band}a${amount}d${dispersion}${dome ? 'D' : ''}`
   if (lgLensSignatures.get(el) === signature) return
   lgLensSignatures.set(el, signature)
-  const url = buildLensMap(rect.width, rect.height, radius, band, dome)
-  if (url === '') return
+  const maps = buildLensMaps(rect.width, rect.height, radius, band, dome, amount > 0 ? dispersion / amount : 0)
+  if (maps.plain === '') return
   const w = Math.round(rect.width)
   const h = Math.round(rect.height)
   let id = lgLensIds.get(el)
@@ -414,17 +484,31 @@ function applyLensTo(el: HTMLElement, lg: LiquidGlassConfig): void {
   }
   /* Negative scale = sample inward. The library passes -refractionAmount to
    * the shader for the same reason: an outward sample reads pixels outside
-   * the border box, and backdrop-filter clamps those to a smeared edge. */
-  const scale = -(amount * 2)
-  const image = `<feImage href="${url}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="map"/>`
-  /* Dispersion = three equally weighted displacement passes. The library's
-   * 7-tap shader modulates its offsets by (x·y)/(hx·hy), so its fringes live
-   * only in the four corners and vanish on the axes. CSS cannot weight a
-   * displacement per pixel, so the fringes spread around the whole band; that
-   * gap is accepted rather than faked with a painted ring. */
+   * the border box, and backdrop-filter clamps those to a smeared edge. The
+   * scale spans the widest field, 1 + dispersion ÷ amount, so it is
+   * -(amount + dispersion) * 2; every map was divided by the same span. */
+  const scale = -(amount + dispersion) * 2
+  const image = (href: string, result: string): string =>
+    `<feImage href="${href}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="${result}"/>`
+  const bend = (map: string, result: string): string =>
+    `<feDisplacementMap in="SourceGraphic" in2="${map}" scale="${scale.toFixed(2)}" xChannelSelector="R" yChannelSelector="G" result="${result}"/>`
+  /* Dispersion: red, green and blue sample at +1 / 0 / -1 of the split, which
+   * is baked into the red map per pixel (see buildLensMaps), so the fringes
+   * sit in the four corners and vanish on the axes, as in the library. The
+   * library's 7-tap shader spreads each channel over a kernel (red over
+   * +1…+1/3, blue over -1/3…-1); one tap per channel keeps the same corners
+   * but draws the fringes sharper. Blue is 2·green − red of the two encoded
+   * maps, derived here so dispersion costs one extra image, not two. The
+   * derivation needs feComposite: feBlend has no arithmetic mode in this
+   * engine any more and silently falls back to normal (source-over). */
   filter.innerHTML = dispersion > 0
-    ? `${image}<feDisplacementMap in="SourceGraphic" in2="map" scale="${(scale + dispersion * 2).toFixed(2)}" xChannelSelector="R" yChannelSelector="G" result="dr"/><feDisplacementMap in="SourceGraphic" in2="map" scale="${scale.toFixed(2)}" xChannelSelector="R" yChannelSelector="G" result="dg"/><feDisplacementMap in="SourceGraphic" in2="map" scale="${Math.max(0, scale - dispersion * 2).toFixed(2)}" xChannelSelector="R" yChannelSelector="G" result="db"/><feColorMatrix in="dr" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="r"/><feColorMatrix in="dg" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="g"/><feColorMatrix in="db" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="b"/><feBlend in="r" in2="g" mode="screen" result="rg"/><feBlend in="rg" in2="b" mode="screen"/>`
-    : `${image}<feDisplacementMap in="SourceGraphic" in2="map" scale="${scale.toFixed(2)}" xChannelSelector="R" yChannelSelector="G"/>`
+    ? `${image(maps.plain, 'mg')}${image(maps.red, 'mr')}<feComposite in="mg" in2="mr" operator="arithmetic" k1="0" k2="2" k3="-1" k4="0" result="mb"/>`
+      + `${bend('mr', 'dr')}${bend('mg', 'dg')}${bend('mb', 'db')}`
+      + '<feColorMatrix in="dr" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="r"/>'
+      + '<feColorMatrix in="dg" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="g"/>'
+      + '<feColorMatrix in="db" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="b"/>'
+      + '<feBlend in="r" in2="g" mode="screen" result="rg"/><feBlend in="rg" in2="b" mode="screen"/>'
+    : `${image(maps.plain, 'map')}<feDisplacementMap in="SourceGraphic" in2="map" scale="${scale.toFixed(2)}" xChannelSelector="R" yChannelSelector="G"/>`
   el.style.setProperty('--dsu-lg-lens', `url(#${id})`)
 }
 

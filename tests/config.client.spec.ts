@@ -5,7 +5,10 @@
  * Pure logic — no DOM mutation is exercised here (apply.ts owns that).
  */
 import { describe, expect, it } from 'vitest'
-import { DEFAULTS, normalizeConfig, resolveFeatures, resolveGlass, SHORTCUT_DEFAULTS } from '../src/client/config.ts'
+import {
+  DEFAULTS, hasExplicitBlur, normalizeConfig, resolveFeatures, resolveGlass, SHORTCUT_DEFAULTS,
+  SURFACE_SHADOW_RECIPE, surfaceShadowCss,
+} from '../src/client/config.ts'
 import { PRESETS, PRESET_MAP, resolvePreset } from '../src/client/presets.ts'
 import { FONT_PRESETS, FONT_PRESET_MAP, resolveFontPreset } from '../src/client/font-presets.ts'
 import { randomInspirationConfig } from '../src/client/color.ts'
@@ -46,6 +49,20 @@ describe('presets', () => {
       expect(preset.config.wallpaper).toBe('')
       expect(preset.config.gradient).toBeTruthy()
     }
+  })
+})
+
+describe('surfaceShadowCss', () => {
+  it('emits every level recipe at full size', () => {
+    expect(surfaceShadowCss(SURFACE_SHADOW_RECIPE.none)).toBe('none')
+    expect(surfaceShadowCss(SURFACE_SHADOW_RECIPE.soft)).toBe('0 8px 24px color-mix(in srgb, var(--dsw-static-neutral-bluish-950) 10%, transparent)')
+    expect(surfaceShadowCss(SURFACE_SHADOW_RECIPE.medium)).toBe('0 14px 36px color-mix(in srgb, var(--dsw-static-neutral-bluish-950) 16%, transparent)')
+    expect(surfaceShadowCss(SURFACE_SHADOW_RECIPE.strong)).toBe('0 24px 56px color-mix(in srgb, var(--dsw-static-neutral-bluish-950) 26%, transparent)')
+  })
+
+  it('scales the geometry for a preview and keeps the ink', () => {
+    expect(surfaceShadowCss(SURFACE_SHADOW_RECIPE.medium, 0.25)).toBe('0 3.5px 9px color-mix(in srgb, var(--dsw-static-neutral-bluish-950) 16%, transparent)')
+    expect(surfaceShadowCss(SURFACE_SHADOW_RECIPE.none, 0.25)).toBe('none')
   })
 })
 
@@ -126,6 +143,27 @@ describe('normalizeConfig', () => {
     expect(normalizeConfig({ glass: 'light', wallpaperBlur: 30 }, undefined).wallpaperBlur).toBe(30)
     // Unknown glass falls back to the default level.
     expect(normalizeConfig({ glass: 'banana' as never }, undefined).glass).toBe('frosted')
+  })
+
+  it("lets a preset's glass level reach the blur radius", () => {
+    // DEFAULTS ← preset: the preset layer is merged field by field, so its
+    // level must resolve the radius exactly like a raw level does.
+    expect(normalizeConfig(undefined, resolvePreset('ink-teal')).wallpaperBlur).toBe(6)
+    expect(normalizeConfig(undefined, resolvePreset('ink-violet')).wallpaperBlur).toBe(14)
+    // The raw layer still outranks the preset, level and radius alike.
+    expect(normalizeConfig({ glass: 'mica' }, resolvePreset('ink-teal')).wallpaperBlur).toBe(22)
+    expect(normalizeConfig({ wallpaperBlur: 8 }, resolvePreset('ink-teal')).wallpaperBlur).toBe(8)
+    // A radius the preset sets explicitly is kept unless the raw layer sets one.
+    expect(normalizeConfig({}, { wallpaperBlur: 12, glass: 'light' }).wallpaperBlur).toBe(12)
+    expect(normalizeConfig({ wallpaperBlur: 5 }, { wallpaperBlur: 12, glass: 'light' }).wallpaperBlur).toBe(5)
+  })
+
+  it('reports whether the loader layers pin the blur radius', () => {
+    expect(hasExplicitBlur(undefined, undefined)).toBe(false)
+    expect(hasExplicitBlur({ glass: 'mica' }, undefined)).toBe(false)
+    expect(hasExplicitBlur({ wallpaperBlur: 8 }, undefined)).toBe(true)
+    expect(hasExplicitBlur(undefined, resolvePreset('ink-teal'))).toBe(false)
+    expect(hasExplicitBlur({}, { wallpaperBlur: 12 })).toBe(true)
   })
 
   it('keeps autoAccent a boolean, defaulting to false', () => {
