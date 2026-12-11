@@ -13,3 +13,7 @@ Thumbs.db
 
 # Local install state (deps resolve from the DSH host profile / registry)
 node_modules/.pnpm-store/
+
+# Bundles saved aside while hand-rebuilding (pnpm build reproduces the real one)
+lib/*.bak
+lib/*.bak-*
