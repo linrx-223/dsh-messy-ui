@@ -1,0 +1,139 @@
+/* User message bubble chrome (replicated from ui-conversation's MessageItem
+   geometry so the shadowed renderer stays visually identical to stock). */
+
+.userRow {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.userStack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  min-width: 0;
+  max-width: min(525px, 82%);
+}
+
+.bubble {
+  max-width: 100%;
+  background: var(--dsw-specific-bubble-user, var(--dsw-specific-bubble));
+  border-radius: var(--dsu-radius, 22px);
+  box-shadow: var(--dsw-shadow-lv1);
+  padding: 10px 16px;
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--dsw-alias-label-primary);
+}
+
+/* Reference chip projection inside a user bubble. */
+.refChip {
+  display: inline-block;
+  margin: 0 2px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--dsu-accent, var(--dsw-alias-brand-primary)) 16%, transparent);
+  color: var(--dsw-alias-label-primary);
+  font-size: 0.85em;
+  line-height: 1.6;
+  white-space: nowrap;
+  vertical-align: baseline;
+}
+
+/* User image attachments (a minimal grid; the host gallery atom is absent). */
+.imageGrid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.imageItem {
+  display: block;
+  width: 160px;
+  height: 120px;
+  border-radius: var(--dsu-radius, 12px);
+  object-fit: cover;
+  background: var(--dsw-alias-bg-module-platform);
+}
+
+/* Loading: dim the empty box until the blob URL resolves. */
+.imageLoading {
+  opacity: 0.55;
+}
+
+/* Failure: a labeled block (announced) instead of a blank placeholder. */
+.imageError {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  border: 1px dashed var(--dsw-alias-border-l3);
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 16px;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+/* Copy + clock actions row (user chrome; time fades in on hover). */
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 28px;
+}
+
+.timeStart {
+  padding-right: 12px;
+  font-size: 14px;
+  line-height: 24px;
+  color: var(--dsw-alias-label-tertiary);
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  [data-time-hover-root] .timeStart {
+    opacity: 0;
+    transition: opacity 80ms ease;
+  }
+
+  [data-time-hover-root]:hover .timeStart,
+  [data-time-hover-root]:focus-within .timeStart {
+    opacity: 1;
+  }
+}
+
+.action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 6px;
+  border: none;
+  border-radius: 28px;
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+}
+
+.action:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+/* Narrow panes: the bubble may use the full width; images shrink. */
+@media (max-width: 560px) {
+  .userStack {
+    max-width: 100%;
+  }
+
+  .imageItem {
+    width: 120px;
+    height: 90px;
+  }
+}

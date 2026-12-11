@@ -1,0 +1,164 @@
+/* Liquid-glass settings block: sliders, preset chips and surface chips
+   (rows reuse MotionSection.module.css so the rhythm matches the section). */
+
+.lgSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dsu-space-2, 8px);
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--dsw-alias-border-l2);
+}
+
+/* Grouped knobs (material / edge / light) — no more 13-row debug table. */
+.lgGroup {
+  padding: 10px 0;
+  border-top: 1px solid var(--dsw-alias-border-l2);
+}
+
+.lgGroupTitle {
+  margin-bottom: 2px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.lgSliderRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 9px 0;
+}
+
+.lgControl {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lgRange {
+  width: min(170px, 40%);
+  min-width: 96px;
+  accent-color: var(--dsw-alias-brand-primary);
+  cursor: pointer;
+}
+
+.lgRange:disabled {
+  cursor: default;
+}
+
+.lgValue {
+  min-width: 3ch;
+  text-align: right;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.lgUnit {
+  min-width: 2ch;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.lgChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 420px;
+}
+
+.lgChip {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsu-pill-radius, 999px);
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.lgChip:hover:not(:disabled) {
+  border-color: var(--dsw-alias-border-l3);
+}
+
+/* The parent .lgDim already dims the whole group; a second opacity here
+   stacked to an unreadable ~0.125 effective alpha. */
+.lgChip:disabled {
+  cursor: default;
+}
+
+.lgChipOn {
+  border-color: var(--dsw-alias-brand-primary);
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 16%, transparent);
+}
+
+.lgDim {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+/* 18×18 material swatch on the preset buttons: the thickness tier is visible
+   before applying it (30% / 50% / 70% of the glass edge tone). */
+.lgSwatch {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--dsu-lg-edge, var(--dsw-alias-border-l3)) 55%, transparent);
+}
+
+.lgSwatch[data-preset='clear'] {
+  background: color-mix(in srgb, var(--dsu-lg-edge, var(--dsw-alias-border-l3)) 30%, transparent);
+}
+
+.lgSwatch[data-preset='frosted'] {
+  background: color-mix(in srgb, var(--dsu-lg-edge, var(--dsw-alias-border-l3)) 50%, transparent);
+}
+
+.lgSwatch[data-preset='thick'] {
+  background: color-mix(in srgb, var(--dsu-lg-edge, var(--dsw-alias-border-l3)) 70%, transparent);
+}
+
+.lgError {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--dsu-control-radius, 6px);
+  border: 1px solid var(--dsw-alias-state-warn-primary);
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 8%, transparent);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-state-warn-primary);
+}
+
+.lgNote {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* Narrow panes: the slider drops below the copy. */
+@media (max-width: 560px) {
+  .lgSliderRow {
+    flex-wrap: wrap;
+  }
+
+  .lgControl {
+    width: 100%;
+  }
+
+  .lgRange {
+    flex: 1 1 auto;
+    width: auto;
+  }
+}

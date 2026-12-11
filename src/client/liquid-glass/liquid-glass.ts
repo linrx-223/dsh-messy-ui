@@ -1,0 +1,617 @@
+/**
+ * Liquid-glass material for the DSH desktop shell.
+ *
+ * Visual language ported from Kyant0/AndroidLiquidGlass (Compose Multiplatform
+ * `backdrop` library): a rounded glass body that (1) blurs and saturates what
+ * is behind it, (2) displaces the backdrop along its edge band — the library's
+ * `lens(refractionHeight, refractionAmount)`, (3) optionally splits the
+ * channels — `chromaticAberration`, (4) carries a 1px additive specular rim
+ * (the library's `Highlight`, with the sheen glinting along that rim only),
+ * and (5) darkens toward the bottom for thickness — `depthEffect`.
+ *
+ * The shell keeps its stock dark-mode background: the material never paints a
+ * wallpaper of its own. Glass is visible through its specular rim, refraction
+ * over the content it covers (dialogs over the transcript), and the sheen.
+ * The library renders the refraction with an AGSL RuntimeShader over an SDF of
+ * the shape. In a browser the same recipe is reproduced with an SVG filter in
+ * `backdrop-filter`: a per-element displacement map is rasterised on a canvas
+ * from the rounded-rect SDF (R = x offset, G = y offset), then
+ * `feDisplacementMap` pushes the backdrop along the edge band. Dispersion is
+ * three displacement passes at slightly different scales, recombined per
+ * channel. Everything is driven by CSS custom properties so the settings panel
+ * can retune the material live without re-injecting any stylesheet.
+ */
+import type { CustomThemeConfig } from '../config.ts'
+import {
+  LG_FIELDS, LG_FLAG, LG_SURFACES, normalizeLiquidGlass,
+  type LiquidGlassConfig, type LiquidGlassSurface,
+} from './fields.ts'
+
+/** Style element id (fallback host for the material rules). */
+const LG_STYLE_ID = 'dsu-liquid-glass-style'
+/** SVG host for the per-element refraction filters. */
+const LG_SVG_ID = 'dsu-liquid-glass-svg'
+const SVG_NS = 'http://www.w3.org/2000/svg'
+
+/** Last applied (already normalized) material config; also drives live preview. */
+let lgState: LiquidGlassConfig | null = null
+
+/** Debounce for the preset-only material transition (see flashLiquidPresetTransition). */
+let lgAnimTimer: number | null = null
+
+/** The stylesheet: the shared material + rim/sheen layers (all gated). */
+function liquidGlassCss(): string {
+  const gate = (surface: LiquidGlassSurface, extra = ''): string =>
+    surface.sel.map(sel => `html[${LG_FLAG}='1']${extra}[data-dsu-lg-${surface.key}='1'] ${sel}`).join(',')
+  const body = LG_SURFACES.map(surface => gate(surface)).join(',')
+  const pseudoSurfaces = LG_SURFACES.filter(surface => surface.pseudo)
+  const pseudoParts = pseudoSurfaces.flatMap(surface => gate(surface).split(','))
+  /* Every selector must carry its own ::before/::after. Writing
+   * `${A},${B},${C}::before` would style the elements A and B themselves,
+   * which is exactly the bug that used to blank the settings dialog. */
+  const pseudoAfter = pseudoParts.map(sel => `${sel}::after`).join(',')
+  /* The running state adds the sheen attribute to the same gate; only a
+   * non-zero sheen strength ever gets it (see writeLiquidVars). */
+  const pseudoAfterRun = pseudoSurfaces
+    .flatMap(surface => gate(surface, `[data-dsu-lg-sheen='1']`).split(','))
+    .map(sel => `${sel}::after`)
+    .join(',')
+  /* The lens (SVG displacement) runs AFTER the blur/saturate/brightness:
+   * blurring the displaced backdrop erased the 14px edge displacement, which
+   * is why the material used to read as fog instead of glass. */
+  const backdrop = 'blur(calc(var(--dsu-lg-blur) * var(--dsu-lg-blur-mul, 1))) saturate(var(--dsu-lg-sat)) brightness(var(--dsu-lg-bright)) var(--dsu-lg-lens, )'
+  /* Each surface keeps its stock corner proportion; the radius knob scales
+   * all three together instead of forcing one radius on every shape.
+   * Menus are positioned by the Host (CSS anchor positioning: position-anchor
+   * + inset); forcing `position: relative` here detaches them from their
+   * trigger, so menus only get the radius. Dialogs and the composer are laid
+   * out by the shell and need the relative box for the rim/sheen pseudo
+   * layers. */
+  const radiusRules = LG_SURFACES.filter(surface => surface.pseudo).map((surface) => {
+    // 24px × 0.67 ≈ the stock 16px menu rounding; the slider scales it from there.
+    const factor = surface.key === 'menu' ? '.67' : surface.key === 'composer' ? '1.17' : '1'
+    const anchor = surface.key === 'menu' ? '' : 'position:relative;'
+    return `${gate(surface)}{${anchor}border-radius:calc(var(--dsu-lg-radius, 24px) * ${factor})!important}`
+  }).join('\n')
+  /* Specular rim: one 1px additive hairline for every surface. The library
+   * draws Highlight(width = 0.5dp, BlendMode.Plus) with |dot(normal, angle)|
+   * strength — all four edges equally bright and clipped inside the outline.
+   * A per-surface gradient lit one diagonal and darkened the other, which is
+   * not a specular edge; 1px is the thinnest stroke a browser can draw. */
+  const rimRule = (): string => {
+    const parts = pseudoSurfaces.flatMap(surface => gate(surface).split(',')).map(sel => `${sel}::before`)
+    if (parts.length === 0) return ''
+    return `${parts.join(',')}{content:'';position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;z-index:3;background:color-mix(in srgb, var(--dsu-lg-rim-color) calc(var(--dsu-lg-rim-a) * var(--dsu-lg-rim-boost, 1) * 50%), transparent);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude;mix-blend-mode:plus-lighter}`
+  }
+  /* Mask that keeps a layer inside the 1px border ring — the rim and the
+   * sheen both live there, never over the glass face. */
+  const ringMask = '-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);mask-composite:exclude'
+  /* One shadow for every shape, as in the library
+   * (Shadow(radius = 24dp, offsetY = radius/6, black α0.1)): no per-surface
+   * multiplier, so the string can be declared once and inherited. */
+  const shadow = '0 var(--dsu-lg-shadow-y, 0px) var(--dsu-lg-shadow-b, 0px) color-mix(in srgb, var(--dsu-lg-depth) calc(var(--dsu-lg-shadow-a, 0) * 100%), transparent)'
+  return `@property --dsu-lg-fill{syntax:'<number>';inherits:true;initial-value:.1}
+@property --dsu-lg-rim-a{syntax:'<number>';inherits:true;initial-value:.6}
+@property --dsu-lg-sheen-a{syntax:'<number>';inherits:true;initial-value:.3}
+html[${LG_FLAG}='1'] body{--dsu-lg-surface:var(--dsw-static-neutral-bluish-00);--dsu-lg-rim-color:var(--dsw-static-neutral-bluish-00);--dsu-lg-edge:var(--dsw-static-neutral-bluish-950);--dsu-lg-depth:var(--dsw-static-neutral-bluish-950);--dsu-lg-shadow:${shadow}}
+html[${LG_FLAG}='1'] body[data-ds-dark-theme]{--dsu-lg-surface:var(--dsw-static-neutral-bluish-850);--dsu-lg-edge:var(--dsw-static-neutral-bluish-00);--dsu-lg-depth:var(--dsw-static-neutral-bluish-1000, black)}
+${body}{background-color:color-mix(in srgb, var(--dsu-lg-surface) calc(var(--dsu-lg-fill) * var(--dsu-lg-fill-mul, 1) * 100%), transparent)!important;background-image:linear-gradient(180deg, color-mix(in srgb, var(--dsu-lg-surface) calc(var(--dsu-lg-fill) * var(--dsu-lg-fill-mul, 1) * 125%), transparent), color-mix(in srgb, var(--dsu-lg-surface) calc(var(--dsu-lg-fill) * var(--dsu-lg-fill-mul, 1) * 50%), transparent) 55%, color-mix(in srgb, var(--dsu-lg-surface) calc(var(--dsu-lg-fill) * var(--dsu-lg-fill-mul, 1) * 100%), transparent))!important;backdrop-filter:${backdrop};-webkit-backdrop-filter:${backdrop};box-shadow:var(--dsu-lg-shadow),inset 0 calc(var(--dsu-lg-rh) * -.5) var(--dsu-lg-rh) color-mix(in srgb, var(--dsu-lg-depth) calc(var(--dsu-lg-depth-a) * 100%), transparent)}
+/* Surface tiers: small menus read denser and lighter; the composer sits
+   between the menu and the dialog. The shadow is no longer scaled per tier. */
+html[${LG_FLAG}='1'][data-dsu-lg-menu='1'] [role='menu']{--dsu-lg-fill-mul:1.6;--dsu-lg-blur-mul:.7}
+html[${LG_FLAG}='1'][data-dsu-lg-composer='1'] [class*='_composerSeat'] [class*='_card']{--dsu-lg-fill-mul:1.25}
+html[${LG_FLAG}='1'][data-dsu-lg-composer='1'] [class*='_composerSeat'] [class*='_card']:focus-within{--dsu-lg-rim-boost:1.4}
+/* Preset clicks fade the material values for 200ms; slider drags never get the
+   attribute, so live previewing stays immediate. */
+html[${LG_FLAG}='1'][data-dsu-lg-anim='1'] body{transition:--dsu-lg-fill .18s ease,--dsu-lg-rim-a .18s ease}
+/* Press/drag response (the library's layerBlock, linearised for CSS): scale
+   +2% while pressed and 5% of the drag offset, both written by the pointer
+   tracker. Anisotropic scaleX/scaleY would need two more variables and is
+   left out. */
+html[${LG_FLAG}='1'][data-dsu-lg-menu='1'] [role='menu'],
+html[${LG_FLAG}='1'][data-dsu-lg-composer='1'] [class*='_composerSeat'] [class*='_card']{transition:transform .18s cubic-bezier(.2,.9,.2,1.2);transform:translate(calc(var(--dsu-lg-drag-x, 0px) * .05),calc(var(--dsu-lg-drag-y, 0px) * .05)) scale(calc(1 + var(--dsu-lg-press, 0) * .02))}
+html[${LG_FLAG}='1'][data-dsu-lg-dialog='1'] body:not([data-ds-dark-theme]) [role='dialog']{text-shadow:0 1px 0 color-mix(in srgb, var(--dsu-lg-edge) 12%, transparent)}
+${radiusRules}
+${rimRule()}
+${pseudoAfter}{content:'';position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;z-index:3;background:radial-gradient(90% 60% at 18% 6%, color-mix(in srgb, var(--dsu-lg-rim-color) calc(var(--dsu-lg-sheen-a) * 85%), transparent), transparent 68%),radial-gradient(80% 55% at 82% 94%, color-mix(in srgb, var(--dsu-lg-rim-color) calc(var(--dsu-lg-sheen-a) * 45%), transparent), transparent 66%);${ringMask};mix-blend-mode:plus-lighter;animation:dsuLgSheen var(--dsu-lg-sheen-dur) ease-in-out infinite alternate;animation-play-state:paused}
+${pseudoAfterRun}{animation-play-state:running}
+@keyframes dsuLgSheen{from{background-position:0% 0%,100% 100%}to{background-position:18% 6%,82% 94%}}
+@media (prefers-reduced-motion: reduce){${pseudoAfter}{animation:none}}`
+}
+
+const LG_CSS_START = '/* dsu-liquid-glass:start */'
+const LG_CSS_END = '/* dsu-liquid-glass:end */'
+const LG_HOST_STYLE = 'style[data-plugin-css="@linrx-223/dsh-messy-ui/custom.module.css"]'
+
+/** Append the material rules to the style tag the host already manages.
+ * A standalone <style> is periodically swept away by the host, so the rules
+ * must live with the plugin's own CSS module. They are all gated by
+ * `html[data-dsu-lg='1']`, so leaving them in place while the material is off
+ * is harmless. */
+function ensureLiquidGlassStyle(): void {
+  if (typeof document === 'undefined') return
+  const block = `${LG_CSS_START}\n${liquidGlassCss()}\n${LG_CSS_END}`
+  let tag = document.querySelector<HTMLStyleElement>(LG_HOST_STYLE)
+  if (tag === null) {
+    tag = document.getElementById(LG_STYLE_ID) as HTMLStyleElement | null
+    if (tag === null) {
+      tag = document.createElement('style')
+      tag.id = LG_STYLE_ID
+      tag.dataset.plugin = 'dsh-messy-ui'
+      document.head.appendChild(tag)
+    }
+  }
+  const current = tag.textContent ?? ''
+  const start = current.indexOf(LG_CSS_START)
+  if (start === -1 || current.indexOf(LG_CSS_END, start) === -1) {
+    tag.textContent = `${current}\n${block}`
+  } else {
+    const end = current.indexOf(LG_CSS_END, start) + LG_CSS_END.length
+    const next = current.slice(0, start) + block + current.slice(end)
+    if (next !== current) tag.textContent = next
+  }
+}
+
+function hasLiquidGlassStyle(): boolean {
+  if (typeof document === 'undefined') return false
+  const tag = document.querySelector(LG_HOST_STYLE) ?? document.getElementById(LG_STYLE_ID)
+  return tag !== null && (tag.textContent ?? '').includes(LG_CSS_START)
+}
+
+/** Write every material knob as a CSS custom property. */
+function writeLiquidVars(root: HTMLElement, lg: LiquidGlassConfig): void {
+  const set = (name: string, value: string): void => { root.style.setProperty(name, value) }
+  set('--dsu-lg-fill', String(lg.liquidGlassFill / 100))
+  set('--dsu-lg-blur', `${lg.liquidGlassBlur}px`)
+  set('--dsu-lg-sat', String(lg.liquidGlassSaturate / 100))
+  set('--dsu-lg-bright', String(lg.liquidGlassBrightness / 100))
+  set('--dsu-lg-rh', `${lg.liquidGlassRefractionHeight}px`)
+  set('--dsu-lg-rim-a', String(Math.min(1, lg.liquidGlassRim / 100)))
+  set('--dsu-lg-sheen-a', String(Math.min(1, lg.liquidGlassSheen / 100)))
+  set('--dsu-lg-sheen-dur', `${lg.liquidGlassSheenSpeed}s`)
+  set('--dsu-lg-radius', `${lg.liquidGlassRadius}px`)
+  set('--dsu-lg-depth-a', lg.liquidGlassDepth ? '.22' : '0')
+  /* Shadow calibrated to the reference: slider 17 → offsetY 4 / blur 24 /
+   * black 10.2%, i.e. Shadow(radius = 24dp, offsetY = radius/6, α0.1). */
+  set('--dsu-lg-shadow-y', `${Math.round(lg.liquidGlassShadow * 0.24)}px`)
+  set('--dsu-lg-shadow-b', `${Math.round(lg.liquidGlassShadow * 1.4)}px`)
+  set('--dsu-lg-shadow-a', lg.liquidGlassShadow > 0 ? (lg.liquidGlassShadow / 100 * 0.6).toFixed(3) : '0')
+}
+
+/** Apply the material to the document. */
+export function applyLiquidGlass(config: Partial<CustomThemeConfig> | undefined): void {
+  if (typeof document === 'undefined') return
+  /* Some callers (e.g. the appearance preview) apply a partial config that
+   * predates this material; keep the current material in that case instead
+   * of silently switching it off. */
+  const source = config !== null && typeof config === 'object' && config.liquidGlassEnabled === undefined && lgState !== null
+    ? { ...lgState, ...config }
+    : config
+  const lg = normalizeLiquidGlass(source)
+  lgState = lg
+  const root = document.documentElement
+  if (!lg.liquidGlassEnabled) {
+    disableLiquidGlass()
+    return
+  }
+  ensureLiquidGlassStyle()
+  root.setAttribute(LG_FLAG, '1')
+  /* The sheen animation repaints a backdrop-filtered surface every frame;
+   * keep it paused unless the strength is actually non-zero. */
+  if (lg.liquidGlassSheen > 0) root.setAttribute('data-dsu-lg-sheen', '1')
+  else root.removeAttribute('data-dsu-lg-sheen')
+  for (const surface of LG_SURFACES) {
+    if (lg[surface.field]) root.setAttribute(`data-dsu-lg-${surface.key}`, '1')
+    else root.removeAttribute(`data-dsu-lg-${surface.key}`)
+  }
+  writeLiquidVars(root, lg)
+  startLgPointer()
+  /* The material is only visible when the shell stops painting an opaque
+   * backdrop, so the material owns the surface alphas while it is on — but
+   * the appearance page's opacity knobs still have to bite, so each surface's
+   * theme opacity scales the material's transparency. */
+  const factor = Math.min(100, Math.max(0, 100 - lg.liquidGlassBase)) / 100
+  const alphaOf = (percent: number | undefined): string =>
+    `${Math.round(Math.min(100, Math.max(0, percent ?? 100)) * factor)}%`
+  root.style.setProperty('--dsu-surface-alpha', alphaOf(config?.surfaceOpacity))
+  root.style.setProperty('--dsu-dark-alpha', alphaOf(config?.darkSurfaceOpacity ?? config?.surfaceOpacity))
+  root.style.setProperty('--dsu-sidebar-alpha', alphaOf(config?.sidebarOpacity))
+  root.style.setProperty('--dsu-chat-alpha', alphaOf(config?.chatSurfaceOpacity))
+  root.style.setProperty('--dsu-input-alpha', alphaOf(config?.inputOpacity))
+  if (lg.liquidGlassRefractionAmount > 0 && lg.liquidGlassRefractionHeight > 0) startLiquidLens()
+  else stopLiquidLens()
+}
+
+/** Preview one field without persisting it (settings panel live drag). */
+export function previewLiquidGlass(field: keyof LiquidGlassConfig, value: unknown): void {
+  if (lgState === null) return
+  applyLiquidGlass({
+    ...lgState,
+    [field]: value,
+  } as Partial<CustomThemeConfig>)
+}
+
+/** Remove the material and every trace of it. */
+export function disableLiquidGlass(): void {
+  if (typeof document === 'undefined') return
+  const root = document.documentElement
+  root.removeAttribute(LG_FLAG)
+  root.removeAttribute('data-dsu-lg-sheen')
+  root.removeAttribute('data-dsu-lg-anim')
+  if (lgAnimTimer !== null && typeof window !== 'undefined') window.clearTimeout(lgAnimTimer)
+  lgAnimTimer = null
+  for (const surface of LG_SURFACES) root.removeAttribute(`data-dsu-lg-${surface.key}`)
+  stopLgPointer()
+  stopLiquidLens()
+  lgState = null
+}
+
+/** Fade the material values while one preset bundle lands. Slider drags go
+ * through previewLiquidGlass and never turn this on, so dragging stays
+ * immediate instead of queueing 180ms transitions. */
+export function flashLiquidPresetTransition(): void {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return
+  document.documentElement.setAttribute('data-dsu-lg-anim', '1')
+  if (lgAnimTimer !== null) window.clearTimeout(lgAnimTimer)
+  lgAnimTimer = window.setTimeout(() => {
+    lgAnimTimer = null
+    document.documentElement.removeAttribute('data-dsu-lg-anim')
+  }, 200)
+}
+
+/** Fields owned by the material (re-exported for the settings panel). */
+export { LG_FIELDS, LG_SURFACES }
+
+// ---------------------------------------------------------------------------
+// Edge refraction: per-element SDF displacement map + feDisplacementMap.
+// ---------------------------------------------------------------------------
+
+/** Elements that currently own a refraction filter. */
+const lgLensElements = new Set<HTMLElement>()
+let lgLensTimer: number | null = null
+let lgLensSweepTimer: number | null = null
+let lgLensMutation: MutationObserver | null = null
+let lgLensResize: ResizeObserver | null = null
+
+/** Per-element generated filter id + last rasterized-map signature. */
+const lgLensIds = new WeakMap<HTMLElement, string>()
+const lgLensSignatures = new WeakMap<HTMLElement, string>()
+
+/** The SVG host that carries every generated filter. */
+function liquidLensDefs(): Element {
+  let svg = document.getElementById(LG_SVG_ID) as SVGSVGElement | null
+  if (svg === null) {
+    const created = document.createElementNS(SVG_NS, 'svg')
+    created.id = LG_SVG_ID
+    created.setAttribute('width', '0')
+    created.setAttribute('height', '0')
+    created.style.position = 'absolute'
+    created.style.pointerEvents = 'none'
+    created.appendChild(document.createElementNS(SVG_NS, 'defs'))
+    document.body.appendChild(created)
+    svg = created
+  }
+  return svg.firstElementChild ?? svg
+}
+
+/**
+ * Rasterise the displacement map for one rounded rectangle: R = x offset,
+ * G = y offset, 128 = neutral. Four details follow the library's shader and
+ * are what make the edge read as a folded lens rather than a smear:
+ * the profile is `circleMap(x) = 1 - sqrt(1 - x²)` (infinite slope at the
+ * border), the normal is the SDF gradient of the rounded rect with an
+ * inflated corner radius, `dome` folds the radial direction into that normal
+ * (the depth effect), and the offsets point inward (the caller negates the
+ * displacement scale), so the band samples backdrop that lies inside the
+ * border box instead of the clamped pixels beyond it.
+ */
+function buildLensMap(width: number, height: number, radius: number, band: number, dome: boolean): string {
+  const cw = Math.max(2, Math.round(width))
+  const ch = Math.max(2, Math.round(height))
+  const canvas = document.createElement('canvas')
+  canvas.width = cw
+  canvas.height = ch
+  const context = canvas.getContext('2d')
+  if (context === null) return ''
+  const image = context.createImageData(cw, ch)
+  const data = image.data
+  const r = Math.max(0, Math.min(radius, cw / 2, ch / 2))
+  const halfW = cw / 2
+  const halfH = ch / 2
+  const bandPx = Math.max(1, Math.min(band, Math.min(cw, ch) / 2))
+  /* Normal source: the SDF of a rounded rect whose corner radius is inflated
+   * to min(radius * 1.5, min(halfSize)). At the true radius the normal flips
+   * abruptly where two corner arcs meet; the inflated one turns it smoothly,
+   * which keeps the band from pinching at the corners. */
+  const gr = Math.min(r * 1.5, Math.min(halfW, halfH))
+  for (let y = 0; y < ch; y++) {
+    const cy = y + 0.5 - halfH
+    const py = Math.abs(cy) - (halfH - r)
+    const qy = Math.abs(cy) - (halfH - gr)
+    const sy = cy < 0 ? -1 : 1
+    for (let x = 0; x < cw; x++) {
+      const cx = x + 0.5 - halfW
+      const px = Math.abs(cx) - (halfW - r)
+      const qx = Math.abs(cx) - (halfW - gr)
+      const sx = cx < 0 ? -1 : 1
+      const depth = -(Math.hypot(Math.max(px, 0), Math.max(py, 0)) + Math.min(Math.max(px, py), 0) - r)
+      /* circleMap: the slope at the border is infinite, so the outermost
+       * pixels fold instead of easing in (the old smoothstep blurred the
+       * fold into the band). */
+      let t = 0
+      if (depth >= 0 && depth < bandPx) {
+        const u = 1 - depth / bandPx
+        t = 1 - Math.sqrt(1 - u * u)
+      }
+      let nx: number
+      let ny: number
+      if (qx >= 0 || qy >= 0) {
+        const length = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) || 1
+        nx = sx * Math.max(qx, 0) / length
+        ny = sy * Math.max(qy, 0) / length
+      } else if (qx >= qy) {
+        nx = sx
+        ny = 0
+      } else {
+        nx = 0
+        ny = sy
+      }
+      /* depthEffect: the library adds the radial direction to the SDF
+       * gradient and normalises once, at the end, so the refraction points
+       * further toward the centre — that is what gives the body its convex
+       * thickness. The CSS depth inset only darkens the bottom edge. */
+      if (dome) {
+        const radial = Math.hypot(cx, cy) || 1
+        nx += cx / radial
+        ny += cy / radial
+      }
+      const finalLength = Math.hypot(nx, ny) || 1
+      nx /= finalLength
+      ny /= finalLength
+      const i = (y * cw + x) * 4
+      data[i] = Math.max(0, Math.min(255, Math.round(128 + nx * t * 127)))
+      data[i + 1] = Math.max(0, Math.min(255, Math.round(128 + ny * t * 127)))
+      data[i + 2] = 128
+      data[i + 3] = 255
+    }
+  }
+  context.putImageData(image, 0, 0)
+  return canvas.toDataURL('image/png')
+}
+
+/** (Re)build the refraction filter for one element. */
+function applyLensTo(el: HTMLElement, lg: LiquidGlassConfig): void {
+  const rect = el.getBoundingClientRect()
+  if (rect.width < 32 || rect.height < 32 || rect.width > 2400 || rect.height > 1800) return
+  const radius = parseFloat(getComputedStyle(el).borderTopLeftRadius) || 16
+  const band = lg.liquidGlassRefractionHeight
+  const amount = lg.liquidGlassRefractionAmount
+  const dispersion = lg.liquidGlassDispersion
+  const dome = lg.liquidGlassDepth
+  const signature = `${Math.round(rect.width)}x${Math.round(rect.height)}r${Math.round(radius)}b${band}a${amount}d${dispersion}${dome ? 'D' : ''}`
+  if (lgLensSignatures.get(el) === signature) return
+  lgLensSignatures.set(el, signature)
+  const url = buildLensMap(rect.width, rect.height, radius, band, dome)
+  if (url === '') return
+  const w = Math.round(rect.width)
+  const h = Math.round(rect.height)
+  let id = lgLensIds.get(el)
+  if (id === undefined) {
+    id = `dsu-lg-f${Math.random().toString(36).slice(2, 9)}`
+    lgLensIds.set(el, id)
+  }
+  const defs = liquidLensDefs()
+  let filter = document.getElementById(id) as SVGFilterElement | null
+  if (filter === null) {
+    filter = document.createElementNS(SVG_NS, 'filter')
+    filter.id = id
+    filter.setAttribute('x', '0')
+    filter.setAttribute('y', '0')
+    filter.setAttribute('width', '100%')
+    filter.setAttribute('height', '100%')
+    filter.setAttribute('color-interpolation-filters', 'sRGB')
+    defs.appendChild(filter)
+  }
+  /* Negative scale = sample inward. The library passes -refractionAmount to
+   * the shader for the same reason: an outward sample reads pixels outside
+   * the border box, and backdrop-filter clamps those to a smeared edge. */
+  const scale = -(amount * 2)
+  const image = `<feImage href="${url}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="map"/>`
+  /* Dispersion = three equally weighted displacement passes. The library's
+   * 7-tap shader modulates its offsets by (x·y)/(hx·hy), so its fringes live
+   * only in the four corners and vanish on the axes. CSS cannot weight a
+   * displacement per pixel, so the fringes spread around the whole band; that
+   * gap is accepted rather than faked with a painted ring. */
+  filter.innerHTML = dispersion > 0
+    ? `${image}<feDisplacementMap in="SourceGraphic" in2="map" scale="${(scale + dispersion * 2).toFixed(2)}" xChannelSelector="R" yChannelSelector="G" result="dr"/><feDisplacementMap in="SourceGraphic" in2="map" scale="${scale.toFixed(2)}" xChannelSelector="R" yChannelSelector="G" result="dg"/><feDisplacementMap in="SourceGraphic" in2="map" scale="${Math.max(0, scale - dispersion * 2).toFixed(2)}" xChannelSelector="R" yChannelSelector="G" result="db"/><feColorMatrix in="dr" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="r"/><feColorMatrix in="dg" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="g"/><feColorMatrix in="db" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="b"/><feBlend in="r" in2="g" mode="screen" result="rg"/><feBlend in="rg" in2="b" mode="screen"/>`
+    : `${image}<feDisplacementMap in="SourceGraphic" in2="map" scale="${scale.toFixed(2)}" xChannelSelector="R" yChannelSelector="G"/>`
+  el.style.setProperty('--dsu-lg-lens', `url(#${id})`)
+}
+
+/** Attach/refresh refraction filters for every enabled lens surface. */
+function sweepLiquidLens(lg: LiquidGlassConfig | null): void {
+  if (lg === null || typeof document === 'undefined') return
+  /* The host may rebuild its style sheets; put the material rules back. */
+  if (!hasLiquidGlassStyle()) ensureLiquidGlassStyle()
+  const seen = new Set<HTMLElement>()
+  for (const surface of LG_SURFACES) {
+    if (!surface.lens || !lg[surface.field]) continue
+    for (const selector of surface.sel) {
+      let nodes: NodeListOf<Element>
+      try {
+        nodes = document.querySelectorAll(selector)
+      } catch {
+        continue
+      }
+      for (const node of nodes) {
+        if (!(node instanceof HTMLElement)) continue
+        if (lgLensElements.size >= 24 && !lgLensElements.has(node)) continue
+        seen.add(node)
+        if (!lgLensElements.has(node)) {
+          lgLensElements.add(node)
+          lgLensResize?.observe(node)
+        }
+        applyLensTo(node, lg)
+      }
+    }
+  }
+  for (const el of [...lgLensElements]) {
+    if (seen.has(el) && el.isConnected) continue
+    lgLensResize?.unobserve(el)
+    lgLensElements.delete(el)
+    const id = lgLensIds.get(el)
+    if (id !== undefined) document.getElementById(id)?.remove()
+    el.style.removeProperty('--dsu-lg-lens')
+    lgLensSignatures.delete(el)
+  }
+}
+
+/** Debounced sweep (DOM mutations fire constantly while streaming). */
+function scheduleLiquidSweep(): void {
+  if (typeof window === 'undefined') return
+  if (lgLensSweepTimer !== null) window.clearTimeout(lgLensSweepTimer)
+  lgLensSweepTimer = window.setTimeout(() => {
+    lgLensSweepTimer = null
+    sweepLiquidLens(lgState)
+  }, 220)
+}
+
+/**
+ * First-sight pass: attach the refraction filter to newly mounted surfaces
+ * synchronously, so the lens arrives in the same frame as the dialog's
+ * entrance instead of 220ms later (the "flat then refract" jump).
+ */
+function sweepNewLensNodes(): void {
+  const lg = lgState
+  if (lg === null || typeof document === 'undefined') return
+  for (const surface of LG_SURFACES) {
+    if (!surface.lens || !lg[surface.field]) continue
+    for (const selector of surface.sel) {
+      let nodes: NodeListOf<Element>
+      try {
+        nodes = document.querySelectorAll(selector)
+      } catch {
+        continue
+      }
+      for (const node of nodes) {
+        if (!(node instanceof HTMLElement)) continue
+        if (lgLensElements.has(node)) continue
+        if (lgLensElements.size >= 24) continue
+        lgLensElements.add(node)
+        lgLensResize?.observe(node)
+        applyLensTo(node, lg)
+      }
+    }
+  }
+}
+
+/** Start watching the shell for glass surfaces. */
+function startLiquidLens(): void {
+  if (typeof document === 'undefined' || lgState === null) return
+  if (lgLensResize === null && typeof ResizeObserver !== 'undefined') lgLensResize = new ResizeObserver(scheduleLiquidSweep)
+  if (lgLensMutation === null && typeof MutationObserver !== 'undefined') {
+    lgLensMutation = new MutationObserver(() => {
+      if (lgState === null) return
+      sweepNewLensNodes()
+      scheduleLiquidSweep()
+    })
+    lgLensMutation.observe(document.body, { childList: true, subtree: true })
+  }
+  if (lgLensTimer === null && typeof window !== 'undefined') {
+    lgLensTimer = window.setInterval(() => sweepLiquidLens(lgState), 1500)
+  }
+  sweepLiquidLens(lgState)
+}
+
+/** Stop watching and drop every generated filter. */
+function stopLiquidLens(): void {
+  if (lgLensTimer !== null && typeof window !== 'undefined') window.clearInterval(lgLensTimer)
+  if (lgLensSweepTimer !== null && typeof window !== 'undefined') window.clearTimeout(lgLensSweepTimer)
+  lgLensTimer = null
+  lgLensSweepTimer = null
+  lgLensMutation?.disconnect()
+  lgLensMutation = null
+  lgLensResize?.disconnect()
+  lgLensResize = null
+  for (const el of [...lgLensElements]) {
+    const id = lgLensIds.get(el)
+    if (id !== undefined) document.getElementById(id)?.remove()
+    el.style.removeProperty('--dsu-lg-lens')
+    lgLensSignatures.delete(el)
+  }
+  lgLensElements.clear()
+  if (typeof document !== 'undefined') document.getElementById(LG_SVG_ID)?.remove()
+}
+
+// ---------------------------------------------------------------------------
+// Pointer response: press scale + drag offset (the library's layerBlock).
+// ---------------------------------------------------------------------------
+
+/** Surfaces that react to a press; the reference scales its interactive bodies. */
+const LG_PRESS_SURFACES = LG_SURFACES.filter(surface => surface.key === 'menu' || surface.key === 'composer')
+const LG_PRESS_SELECTOR = LG_PRESS_SURFACES.flatMap(surface => surface.sel).join(',')
+
+let lgPointerEl: HTMLElement | null = null
+let lgPointerX = 0
+let lgPointerY = 0
+let lgPointerBound = false
+
+/** Is this element covered by an enabled press surface? */
+function isPressSurface(el: Element): boolean {
+  const root = document.documentElement
+  return LG_PRESS_SURFACES.some(surface =>
+    root.getAttribute(`data-dsu-lg-${surface.key}`) === '1'
+    && surface.sel.some(sel => el.matches(sel)))
+}
+
+/** Press ended: the CSS transition springs the surface back. */
+function releaseLgPointer(): void {
+  const el = lgPointerEl
+  lgPointerEl = null
+  if (el !== null) {
+    el.style.setProperty('--dsu-lg-press', '0')
+    el.style.setProperty('--dsu-lg-drag-x', '0px')
+    el.style.setProperty('--dsu-lg-drag-y', '0px')
+  }
+  if (typeof window === 'undefined') return
+  window.removeEventListener('pointermove', moveLgPointer)
+  window.removeEventListener('pointerup', releaseLgPointer)
+  window.removeEventListener('pointercancel', releaseLgPointer)
+}
+
+function moveLgPointer(event: PointerEvent): void {
+  const el = lgPointerEl
+  if (el === null) return
+  el.style.setProperty('--dsu-lg-drag-x', `${Math.round(event.clientX - lgPointerX)}px`)
+  el.style.setProperty('--dsu-lg-drag-y', `${Math.round(event.clientY - lgPointerY)}px`)
+}
+
+function pressLgPointer(event: PointerEvent): void {
+  if (lgState === null || typeof window === 'undefined' || !(event.target instanceof Element)) return
+  const el = event.target.closest(LG_PRESS_SELECTOR)
+  if (!(el instanceof HTMLElement) || !isPressSurface(el)) return
+  releaseLgPointer()
+  lgPointerEl = el
+  lgPointerX = event.clientX
+  lgPointerY = event.clientY
+  el.style.setProperty('--dsu-lg-press', '1')
+  el.style.setProperty('--dsu-lg-drag-x', '0px')
+  el.style.setProperty('--dsu-lg-drag-y', '0px')
+  window.addEventListener('pointermove', moveLgPointer)
+  window.addEventListener('pointerup', releaseLgPointer)
+  window.addEventListener('pointercancel', releaseLgPointer)
+}
+
+/** Listen once, in the capture phase, so a stopped propagation cannot hide a press. */
+function startLgPointer(): void {
+  if (lgPointerBound || typeof document === 'undefined') return
+  lgPointerBound = true
+  document.addEventListener('pointerdown', pressLgPointer, true)
+}
+
+function stopLgPointer(): void {
+  if (!lgPointerBound) return
+  lgPointerBound = false
+  document.removeEventListener('pointerdown', pressLgPointer, true)
+  releaseLgPointer()
+}
