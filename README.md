@@ -1,4 +1,4 @@
-# Dsh-Messy-UI v1.30
+# Dsh-Messy-UI v1.40
 
 <div align="center">
 
@@ -92,6 +92,8 @@ Dsh-messy-ui 是一个纯前端插件，它为用户提供了浮动历史记录�
 拖动滑块微调时它继续跟着变，而不是退回出厂值。满意点「保存」持久化，不满意点
 「取消预览」还原为已保存的主题（此时「当前」回到已保存主题对应的预设）。
 「随机灵感」生成的主题不属于任何一张卡，因此不会标记「当前」。
+
+**液态玻璃与界面组件（v1.40）** —— 四个「轻玻璃」预设（黛青 / 黛蓝 / 藕荷 / 杏金）在液态玻璃材质开启时，弹窗、菜单、输入框、侧边栏等表面改由参考站的 WebGL2 液态玻璃引擎绘制：真实折射、磨砂、边缘高光、色散与投影；毛玻璃预设仍使用原 CSS 材质，WebGL2 不可用或上下文丢失时自动回退。插件自身可替换的控件也换成了同源的玻璃组件：开关、滑杆、输入框、下拉/选择器、按钮、卡片、徽标、分段控件、手风琴与轻提示；原三款开关样式由统一的玻璃开关取代（旧 `switchStyle` 配置仍可读取）。
 
 **玻璃档位** —— `glass` 是透明度的开关；未显式设置 `wallpaperBlur` 时，
 模糊半径由档位决定（预设点击同样走这条解析）；显式设置 `wallpaperBlur`
@@ -427,6 +429,17 @@ sliders instead of falling back to factory values. 「保存」 persists it;
 「取消预览」 reverts to the saved theme (the marker then returns to that
 theme's preset). A theme from 「随机灵感」 belongs to no card, so no card is
 marked.
+
+**Liquid glass and UI components (v1.40)** — with the liquid-glass material on,
+the four light-glass presets (Ink Teal / Ink Blue / Dusty Rose / Apricot Gold)
+draw dialogs, menus, the composer, the sidebar and the other enabled surfaces
+with the reference site's WebGL2 engine: real refraction, frost, specular rim,
+dispersion and a soft shadow. The frosted presets keep the original CSS
+material, and a missing WebGL2 context (or a lost one) falls back to it
+automatically. The plugin's replaceable controls now use the same glass kit:
+switch, slider, input, select/dropdown, button, card, badge, segmented control,
+accordion and toast. The three legacy switch appearances are superseded by one
+glass switch (the old `switchStyle` config still loads).
 
 **Glass levels** — `glass` is the translucency switch; an explicit
 `wallpaperBlur` always overrides the level's default radius. Without one, the

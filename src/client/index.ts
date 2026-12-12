@@ -43,7 +43,7 @@ import {
 } from './shortcuts.ts'
 import {
   DEFAULT_MOTION_STYLE, DEFAULT_NEW_CHAT_MOTION_STYLE, DEFAULT_SIDEBAR_MOTION_STYLE,
-  MOTION_PRESETS, isMotionPresetId, isMotionStyle, isNewChatMotionStyle, isSidebarMotionStyle,
+  MOTION_PRESETS, isMotionPresetId, isMotionStyle, isNewChatMotionStyle, isSidebarMotionStyle, isSwitchStyle,
   type ModelShortcut, type PluginFeature, type ThemeSection, type UiCustomSection,
 } from '../shared.ts'
 import { usageOverlay } from './usage-overlay.ts'
@@ -77,6 +77,7 @@ import { UserMarkdownNodeView, type MarkdownRenderInjected } from './markdown/Us
 import { MOTION_NS, zh as motionZh, en as motionEn } from './motion/motion-locales.ts'
 import { MotionSection, type MotionSectionInjected } from './motion/MotionSection.tsx'
 import { installConversationEntrance } from './motion/motion.ts'
+import { bindSwitchStyle } from './controls/switch-style.ts'
 import { createSettingsScope, type SettingsRemote } from './settings-scope.ts'
 import { LG_FIELDS, LG_PRESETS, type LiquidGlassConfig } from './liquid-glass/fields.ts'
 import { flashLiquidPresetTransition, previewLiquidGlass } from './liquid-glass/liquid-glass.ts'
@@ -161,6 +162,9 @@ export function apply(ctx: ClientContext, config?: Partial<CustomThemeConfig>): 
   // pinned rc.5 remote typings, so widen the face at this one boundary.
   const settingsRemote = (ctx.remote as unknown as { settings: SettingsRemote }).settings
   const scope = createSettingsScope(settingsRemote, config) as unknown as UiCustomScope
+  // Mirrors switchStyle into the shared controls store so switches rendered
+  // by unrelated settings sections all follow the same appearance.
+  ctx.effect(() => bindSwitchStyle(scope), 'ui-custom: switch appearance sync')
   const presetId = typeof config?.preset === 'string' ? config.preset : ''
   const presetConfig = resolvePreset(presetId)
   const normalized = normalizeConfig(config, presetConfig)
@@ -712,6 +716,7 @@ export function apply(ctx: ClientContext, config?: Partial<CustomThemeConfig>): 
         setNewChatMotionEnabled: (value) => { void scope.set('newChatMotionEnabled', value) },
         setNewChatMotionStyle: (style) => { void scope.set('newChatMotionStyle', style) },
         setSettingsMotionEnabled: (value) => { void scope.set('settingsMotionEnabled', value) },
+        setSwitchStyle: (style) => { if (isSwitchStyle(style)) void scope.set('switchStyle', style) },
         applyMotionPreset: (presetId) => {
           if (!isMotionPresetId(presetId)) return
           const config = MOTION_PRESETS.find(preset => preset.id === presetId)?.config

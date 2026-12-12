@@ -26,15 +26,28 @@ import {
   LG_FIELDS, LG_FLAG, LG_SURFACES, normalizeLiquidGlass,
   type LiquidGlassConfig, type LiquidGlassSurface,
 } from './fields.ts'
+import { stopWebglGlass, syncWebglGlass } from './webgl-layer.ts'
 
 /** Style element id (fallback host for the material rules). */
 const LG_STYLE_ID = 'dsu-liquid-glass-style'
 /** SVG host for the per-element refraction filters. */
 const LG_SVG_ID = 'dsu-liquid-glass-svg'
 const SVG_NS = 'http://www.w3.org/2000/svg'
+/** Set while a scroll gesture is in flight (see startLgScroll). */
+const LG_SCROLL_FLAG = 'data-dsu-lg-scrolling'
+/** Longest side of a rasterised displacement map, in device-independent px.
+ * The map is stretched back to the surface by feImage, so its resolution only
+ * has to describe the edge band, not the surface (a 800×702 dialog used to
+ * rasterise 562k pixels on every refraction change). */
+const LENS_MAP_MAX = 512
+/** How long after the last scroll event the material goes back to full cost. */
+const LG_SCROLL_TAIL = 220
 
 /** Last applied (already normalized) material config; also drives live preview. */
 let lgState: LiquidGlassConfig | null = null
+
+/** Glass level from the last full theme config (light = WebGL reference glass). */
+let lgGlassLevel: string = 'frosted'
 
 /** Debounce for the preset-only material transition (see flashLiquidPresetTransition). */
 let lgAnimTimer: number | null = null
@@ -59,14 +72,25 @@ function liquidGlassCss(): string {
   const pseudoAfter = pseudoParts.map(sel => `${sel}::after`).join(',')
   /* The running state adds the sheen attribute to the same gate; only a
    * non-zero sheen strength ever gets it (see writeLiquidVars). */
+  /* The running state adds the sheen attribute to the same gate; only a
+   * non-zero sheen strength ever gets it (see writeLiquidVars). The dialog is
+   * left out: its sheen is a `background-position` animation, i.e. a paint of
+   * the whole surface on every frame, and it is the largest surface in the
+   * shell (and the only one whose content scrolls). Measured on the settings
+   * dialog, animating that 1px rim glint cost ≈39ms of GPU time per composited
+   * frame — more than the glint is worth. The small surfaces keep it. */
   const pseudoAfterRun = pseudoSurfaces
+    .filter(surface => surface.key !== 'dialog')
     .flatMap(surface => gate(surface, `[data-dsu-lg-sheen='1']`).split(','))
     .map(sel => `${sel}::after`)
     .join(',')
   /* The lens (SVG displacement) runs AFTER the blur/saturate/brightness:
    * blurring the displaced backdrop erased the 14px edge displacement, which
-   * is why the material used to read as fog instead of glass. */
-  const backdrop = 'blur(calc(var(--dsu-lg-blur) * var(--dsu-lg-blur-mul, 1))) saturate(var(--dsu-lg-sat)) brightness(var(--dsu-lg-bright)) var(--dsu-lg-lens, )'
+   * is why the material used to read as fog instead of glass.
+   * `--dsu-lg-lens-gate` is the one knob a stylesheet (not the element) can
+   * turn the lens off with: the per-element `--dsu-lg-lens` is set inline, so
+   * only a wrapper variable can lose to a rule (see the scroll rules below). */
+  const backdrop = 'blur(calc(var(--dsu-lg-blur) * var(--dsu-lg-blur-mul, 1))) saturate(var(--dsu-lg-sat)) brightness(var(--dsu-lg-bright)) var(--dsu-lg-lens-gate, var(--dsu-lg-lens, ))'
   /* Each surface keeps its stock corner proportion; the radius knob scales
    * all three together instead of forcing one radius on every shape. */
   const radiusRules = LG_SURFACES.filter(surface => surface.pseudo).map((surface) => {
@@ -129,8 +153,11 @@ function liquidGlassCss(): string {
    * multiplier, so the string can be declared once and inherited. */
   const shadow = '0 var(--dsu-lg-shadow-y, 0px) var(--dsu-lg-shadow-b, 0px) color-mix(in srgb, var(--dsu-lg-depth) calc(var(--dsu-lg-shadow-a, 0) * 100%), transparent)'
   /* The glass body itself — one string, used by the element rule and by the
-   * ::before layer of the `layer` surfaces (see isLayered). */
-  const material = `background-color:color-mix(in srgb, var(--dsu-lg-surface) calc(var(--dsu-lg-fill) * var(--dsu-lg-fill-mul, 1) * 100%), transparent)!important;background-image:linear-gradient(180deg, color-mix(in srgb, var(--dsu-lg-surface) calc(var(--dsu-lg-fill) * var(--dsu-lg-fill-mul, 1) * 125%), transparent), color-mix(in srgb, var(--dsu-lg-surface) calc(var(--dsu-lg-fill) * var(--dsu-lg-fill-mul, 1) * 50%), transparent) 55%, color-mix(in srgb, var(--dsu-lg-surface) calc(var(--dsu-lg-fill) * var(--dsu-lg-fill-mul, 1) * 100%), transparent))!important;backdrop-filter:${backdrop};-webkit-backdrop-filter:${backdrop};box-shadow:var(--dsu-lg-shadow),inset 0 calc(var(--dsu-lg-rh) * -.5) var(--dsu-lg-rh) color-mix(in srgb, var(--dsu-lg-depth) calc(var(--dsu-lg-depth-a) * 100%), transparent)`
+   * ::before layer of the `layer` surfaces (see isLayered). The body tint has
+   * an optional floor: text surfaces (menus) must keep a readable fill even
+   * when the 玻璃厚度 knob is dragged to 0, otherwise the page behind turns
+   * into grey smudges under the labels. */
+  const material = `background-color:color-mix(in srgb, var(--dsu-lg-surface) max(var(--dsu-lg-fill-floor, 0%), calc(var(--dsu-lg-fill) * var(--dsu-lg-fill-mul, 1) * 100%)), transparent)!important;background-image:linear-gradient(180deg, color-mix(in srgb, var(--dsu-lg-surface) calc(var(--dsu-lg-fill) * var(--dsu-lg-fill-mul, 1) * 125%), transparent), color-mix(in srgb, var(--dsu-lg-surface) calc(var(--dsu-lg-fill) * var(--dsu-lg-fill-mul, 1) * 50%), transparent) 55%, color-mix(in srgb, var(--dsu-lg-surface) calc(var(--dsu-lg-fill) * var(--dsu-lg-fill-mul, 1) * 100%), transparent))!important;backdrop-filter:${backdrop};-webkit-backdrop-filter:${backdrop};box-shadow:var(--dsu-lg-shadow),inset 0 calc(var(--dsu-lg-rh) * -.5) var(--dsu-lg-rh) color-mix(in srgb, var(--dsu-lg-depth) calc(var(--dsu-lg-depth-a) * 100%), transparent)`
   /* `layer` surfaces: the element keeps no material of its own (no backdrop
    * containing block, so fixed descendants stay viewport-fixed); the material
    * paints on a z-index:-1 ::before, which is isolated so it sits above the
@@ -151,9 +178,28 @@ html[${LG_FLAG}='1'] body{--dsu-lg-surface:var(--dsw-static-neutral-bluish-00);-
 html[${LG_FLAG}='1'] body[data-ds-dark-theme]{--dsu-lg-surface:var(--dsw-static-neutral-bluish-850);--dsu-lg-edge:var(--dsw-static-neutral-bluish-00);--dsu-lg-depth:var(--dsw-static-neutral-bluish-1000, black)}
 ${body}{${material}}
 ${layeredRules}
+/* Light glass renders with the reference WebGL engine: its canvas carries the
+   whole material (frosted body, bent rim, specular line, shadow), so the CSS
+   material and its rim/sheen layers stand down on those surfaces. The rules
+   stay gated by the engine flag, i.e. only while a lens is actually mounted
+   (WebGL2 unavailable → the CSS material below keeps working). */
+html[data-dsu-lg-engine='1'] [data-dsu-lg-gl-surface='1'][data-dsu-lg-gl-surface='1']{background:transparent!important;background-image:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:var(--dsu-lg-engine-shadow,none)!important;border-color:transparent!important;isolation:isolate}
+html[data-dsu-lg-engine='1'] [data-dsu-lg-gl-surface='1'][data-dsu-lg-gl-surface='1']::before,
+html[data-dsu-lg-engine='1'] [data-dsu-lg-gl-surface='1'][data-dsu-lg-gl-surface='1']::after{content:none!important}
 /* Surface tiers: small menus read denser and lighter; the composer sits
-   between the menu and the dialog. The shadow is no longer scaled per tier. */
-html[${LG_FLAG}='1'][data-dsu-lg-menu='1'] [role='menu']{--dsu-lg-fill-mul:1.6;--dsu-lg-blur-mul:.7}
+   between the menu and the dialog. The shadow is no longer scaled per tier.
+   Menus also carry a fill floor: they are text surfaces sitting right on top
+   of page rows, and at 玻璃厚度 0..53 whatever is behind (an accent-filled
+   slider track) reads through the body. The menu has no lens (fields.ts), so
+   the only remaining backdrop effect is its blur. */
+html[${LG_FLAG}='1'][data-dsu-lg-menu='1'] [role='menu']{--dsu-lg-fill-mul:1.6;--dsu-lg-blur-mul:.7;--dsu-lg-fill-floor:96%;/* A menu is a text surface sitting on top of page rows; even 15% translucency
+   showed a bright accent slider behind as a blue band, so menus stay almost
+   solid (the rim, radius, shadow and a 4% tint still read as the material).
+   The host portals menus inside the settings dialog, so the dialog's inline
+   lens variable is inherited by a card-sized element wearing the dialog-sized
+   refraction lens — that bent the slider into a band along the rim. Gate it
+   off here (same knob the scroll gate uses); fields.ts marks menus lens:false. */
+--dsu-lg-lens-gate:blur(0px)}
 html[${LG_FLAG}='1'][data-dsu-lg-composer='1'] [class*='_composerSeat'] [class*='_card']{--dsu-lg-fill-mul:1.25}
 html[${LG_FLAG}='1'][data-dsu-lg-composer='1'] [class*='_composerSeat'] [class*='_card']:focus-within{--dsu-lg-rim-boost:1.4}
 /* Preset clicks fade the material values for 200ms; slider drags never get the
@@ -171,6 +217,22 @@ ${anchorRule}
 ${rimRule()}
 ${pseudoAfter}{content:'';position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;z-index:3;background:radial-gradient(90% 60% at 18% 6%, color-mix(in srgb, var(--dsu-lg-rim-color) calc(var(--dsu-lg-sheen-a) * 85%), transparent), transparent 68%),radial-gradient(80% 55% at 82% 94%, color-mix(in srgb, var(--dsu-lg-rim-color) calc(var(--dsu-lg-sheen-a) * 45%), transparent), transparent 66%);${ringMask};mix-blend-mode:plus-lighter;animation:dsuLgSheen var(--dsu-lg-sheen-dur) ease-in-out infinite alternate;animation-play-state:paused}
 ${pseudoAfterRun}{animation-play-state:running}
+/* While a scroll gesture is in flight the dialog drops its refraction lens and
+   freezes its sheen: scrolling turns the backdrop into new damage on every
+   frame, and this is the one element whose filter chain (feImage + three
+   displacement passes + blends) is measured per frame rather than once. A
+   frame of the settings dialog costs ≈63ms of GPU time with the lens and the
+   animated sheen, ≈11ms with both off; the edge band is not legible while the
+   content moves anyway, and both come back ≈220ms after the wheel stops. */
+html[${LG_FLAG}='1'][${LG_SCROLL_FLAG}='1'][data-dsu-lg-dialog='1'] [role='dialog']{--dsu-lg-lens-gate:blur(0px)}
+html[${LG_FLAG}='1'][${LG_SCROLL_FLAG}='1'][data-dsu-lg-dialog='1'] [role='dialog']::after{animation-play-state:paused!important}
+/* A menu keeps its backdrop-filter while the page scrolls underneath, and the
+   compositor freezes that snapshot until the gesture ends — the pre-scroll
+   content (an accent slider) stayed painted inside the card, which reads as the
+   page piercing it. The body is ~solid already, so dropping the filter for the
+   duration of the gesture costs nothing visible. */
+html[${LG_FLAG}='1'][${LG_SCROLL_FLAG}='1'][data-dsu-lg-menu='1'] [role='menu']{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+html[${LG_FLAG}='1'][${LG_SCROLL_FLAG}='1'][data-dsu-lg-menu='1'] [role='menu']::after{animation-play-state:paused!important}
 @keyframes dsuLgSheen{from{background-position:0% 0%,100% 100%}to{background-position:18% 6%,82% 94%}}
 @media (prefers-reduced-motion: reduce){${pseudoAfter}{animation:none}}`
 }
@@ -179,6 +241,11 @@ const LG_CSS_START = '/* dsu-liquid-glass:start */'
 const LG_CSS_END = '/* dsu-liquid-glass:end */'
 const LG_HOST_STYLE = 'style[data-plugin-css$="/custom.module.css"]'
 
+/** The material stylesheet, built once: it depends on nothing but the surface
+ * table, yet every settings-slider tick used to rebuild the whole ~6KB string. */
+let lgCssCache: string | null = null
+const materialCss = (): string => (lgCssCache ??= liquidGlassCss())
+
 /** Append the material rules to the style tag the host already manages.
  * A standalone <style> is periodically swept away by the host, so the rules
  * must live with the plugin's own CSS module. They are all gated by
@@ -186,7 +253,7 @@ const LG_HOST_STYLE = 'style[data-plugin-css$="/custom.module.css"]'
  * is harmless. */
 function ensureLiquidGlassStyle(): void {
   if (typeof document === 'undefined') return
-  const block = `${LG_CSS_START}\n${liquidGlassCss()}\n${LG_CSS_END}`
+  const block = `${LG_CSS_START}\n${materialCss()}\n${LG_CSS_END}`
   let tag = document.querySelector<HTMLStyleElement>(LG_HOST_STYLE)
   if (tag === null) {
     tag = document.getElementById(LG_STYLE_ID) as HTMLStyleElement | null
@@ -214,9 +281,14 @@ function hasLiquidGlassStyle(): boolean {
   return tag !== null && (tag.textContent ?? '').includes(LG_CSS_START)
 }
 
-/** Write every material knob as a CSS custom property. */
+/** Write every material knob as a CSS custom property. Unchanged values are
+ * skipped: a write on <html> invalidates style for the whole document, and a
+ * slider tick only ever moves one knob. */
 function writeLiquidVars(root: HTMLElement, lg: LiquidGlassConfig): void {
-  const set = (name: string, value: string): void => { root.style.setProperty(name, value) }
+  const set = (name: string, value: string): void => {
+    if (root.style.getPropertyValue(name) === value) return
+    root.style.setProperty(name, value)
+  }
   set('--dsu-lg-fill', String(lg.liquidGlassFill / 100))
   set('--dsu-lg-blur', `${lg.liquidGlassBlur}px`)
   set('--dsu-lg-sat', String(lg.liquidGlassSaturate / 100))
@@ -238,6 +310,9 @@ function writeLiquidVars(root: HTMLElement, lg: LiquidGlassConfig): void {
 /** Apply the material to the document. */
 export function applyLiquidGlass(config: Partial<CustomThemeConfig> | undefined): void {
   if (typeof document === 'undefined') return
+  /* A partial preview (a material slider) carries no theme fields: keep the
+   * glass level the last full config established. */
+  if (typeof config?.glass === 'string') lgGlassLevel = config.glass
   /* Some callers (e.g. the appearance preview) apply a partial config that
    * predates this material; keep the current material in that case instead
    * of silently switching it off. */
@@ -255,14 +330,23 @@ export function applyLiquidGlass(config: Partial<CustomThemeConfig> | undefined)
   root.setAttribute(LG_FLAG, '1')
   /* The sheen animation repaints a backdrop-filtered surface every frame;
    * keep it paused unless the strength is actually non-zero. */
-  if (lg.liquidGlassSheen > 0) root.setAttribute('data-dsu-lg-sheen', '1')
-  else root.removeAttribute('data-dsu-lg-sheen')
+  const sheenOn = lg.liquidGlassSheen > 0
+  if (sheenOn !== (root.getAttribute('data-dsu-lg-sheen') === '1')) {
+    if (sheenOn) root.setAttribute('data-dsu-lg-sheen', '1')
+    else root.removeAttribute('data-dsu-lg-sheen')
+  }
+  /* Attribute writes on <html> re-match every selector in the document, so
+   * only touch the ones that actually changed. */
   for (const surface of LG_SURFACES) {
-    if (lg[surface.field]) root.setAttribute(`data-dsu-lg-${surface.key}`, '1')
-    else root.removeAttribute(`data-dsu-lg-${surface.key}`)
+    const on = lg[surface.field]
+    if (on !== (root.getAttribute(`data-dsu-lg-${surface.key}`) === '1')) {
+      if (on) root.setAttribute(`data-dsu-lg-${surface.key}`, '1')
+      else root.removeAttribute(`data-dsu-lg-${surface.key}`)
+    }
   }
   writeLiquidVars(root, lg)
   startLgPointer()
+  startLgScroll()
   /* The material is only visible when the shell stops painting an opaque
    * backdrop, so the material owns the surface alphas while it is on — but
    * the appearance page's opacity knobs still have to bite, so each surface's
@@ -270,13 +354,35 @@ export function applyLiquidGlass(config: Partial<CustomThemeConfig> | undefined)
   const factor = Math.min(100, Math.max(0, 100 - lg.liquidGlassBase)) / 100
   const alphaOf = (percent: number | undefined): string =>
     `${Math.round(Math.min(100, Math.max(0, percent ?? 100)) * factor)}%`
-  root.style.setProperty('--dsu-surface-alpha', alphaOf(config?.surfaceOpacity))
-  root.style.setProperty('--dsu-dark-alpha', alphaOf(config?.darkSurfaceOpacity ?? config?.surfaceOpacity))
-  root.style.setProperty('--dsu-sidebar-alpha', alphaOf(config?.sidebarOpacity))
-  root.style.setProperty('--dsu-chat-alpha', alphaOf(config?.chatSurfaceOpacity))
-  root.style.setProperty('--dsu-input-alpha', alphaOf(config?.inputOpacity))
-  if (lg.liquidGlassRefractionAmount > 0 && lg.liquidGlassRefractionHeight > 0) startLiquidLens()
-  else stopLiquidLens()
+  const setAlpha = (name: string, value: string): void => {
+    if (root.style.getPropertyValue(name) !== value) root.style.setProperty(name, value)
+  }
+  setAlpha('--dsu-surface-alpha', alphaOf(config?.surfaceOpacity))
+  setAlpha('--dsu-dark-alpha', alphaOf(config?.darkSurfaceOpacity ?? config?.surfaceOpacity))
+  setAlpha('--dsu-sidebar-alpha', alphaOf(config?.sidebarOpacity))
+  setAlpha('--dsu-chat-alpha', alphaOf(config?.chatSurfaceOpacity))
+  setAlpha('--dsu-input-alpha', alphaOf(config?.inputOpacity))
+  /* Light glass: hand the surfaces to the reference WebGL engine. It returns
+   * false when WebGL2 is unavailable or no surface is on, in which case the
+   * CSS lens below stays in charge (the material degrades to the old look). */
+  const webgl = lgGlassLevel === 'light' && syncWebglGlass(lg)
+  if (!webgl) {
+    /* Back on the CSS material (another glass level, every surface off, or no
+     * WebGL2): drop the lenses and their root gate. */
+    if (lgGlassLevel !== 'light') stopWebglGlass()
+    if (lg.liquidGlassRefractionAmount > 0 && lg.liquidGlassRefractionHeight > 0) {
+      startLiquidLens()
+      /* The first attachment sweeps synchronously (the lens must be on the
+       * dialog in its entrance frame). Every later tick — a slider drag fires
+       * this on each event — is coalesced into one sweep per frame, because a
+       * sweep reads layout for every surface. */
+      if (lgLensPrimed) scheduleLgSweep()
+      else {
+        lgLensPrimed = true
+        sweepLiquidLens(lgState)
+      }
+    } else stopLiquidLens()
+  } else stopLiquidLens()
 }
 
 /** Preview one field without persisting it (settings panel live drag). */
@@ -295,11 +401,14 @@ export function disableLiquidGlass(): void {
   root.removeAttribute(LG_FLAG)
   root.removeAttribute('data-dsu-lg-sheen')
   root.removeAttribute('data-dsu-lg-anim')
+  root.removeAttribute(LG_SCROLL_FLAG)
   if (lgAnimTimer !== null && typeof window !== 'undefined') window.clearTimeout(lgAnimTimer)
   lgAnimTimer = null
   for (const surface of LG_SURFACES) root.removeAttribute(`data-dsu-lg-${surface.key}`)
   stopLgPointer()
+  stopLgScroll()
   stopLiquidLens()
+  stopWebglGlass()
   lgState = null
 }
 
@@ -329,6 +438,21 @@ let lgLensTimer: number | null = null
 let lgLensSweepTimer: number | null = null
 let lgLensMutation: MutationObserver | null = null
 let lgLensResize: ResizeObserver | null = null
+/** Coalesced sweep for the current frame (0 = none scheduled). */
+let lgSweepRaf = 0
+/** Whether the synchronous first sweep already ran for this material session. */
+let lgLensPrimed = false
+
+/** Sweep at most once per frame. A slider drag or a burst of host mutations
+ * used to run a full synchronous sweep — six querySelectorAll passes plus a
+ * getBoundingClientRect/getComputedStyle per surface — on every event. */
+function scheduleLgSweep(): void {
+  if (typeof window === 'undefined' || lgSweepRaf !== 0) return
+  lgSweepRaf = window.requestAnimationFrame(() => {
+    lgSweepRaf = 0
+    sweepLiquidLens(lgState)
+  })
+}
 
 /** Per-element generated filter id + last rasterized-map signature. */
 const lgLensIds = new WeakMap<HTMLElement, string>()
@@ -485,7 +609,19 @@ function applyLensTo(el: HTMLElement, lg: LiquidGlassConfig): void {
   const signature = `${Math.round(rect.width)}x${Math.round(rect.height)}r${Math.round(radius)}b${band}a${amount}d${dispersion}${dome ? 'D' : ''}`
   if (lgLensSignatures.get(el) === signature) return
   lgLensSignatures.set(el, signature)
-  const maps = buildLensMaps(rect.width, rect.height, radius, band, dome, amount > 0 ? dispersion / amount : 0)
+  /* Rasterise a map no larger than LENS_MAP_MAX on its longest side and let
+   * feImage stretch it over the surface (preserveAspectRatio="none"): the map
+   * only describes the edge band, and a full-size dialog map is 500k+ pixels
+   * of JS the main thread pays on every refraction change. */
+  const rasterScale = Math.min(1, LENS_MAP_MAX / Math.max(rect.width, rect.height))
+  const maps = buildLensMaps(
+    rect.width * rasterScale,
+    rect.height * rasterScale,
+    radius * rasterScale,
+    band * rasterScale,
+    dome,
+    amount > 0 ? dispersion / amount : 0,
+  )
   if (maps.plain === '') return
   const w = Math.round(rect.width)
   const h = Math.round(rect.height)
@@ -619,24 +755,36 @@ function startLiquidLens(): void {
   if (lgLensResize === null && typeof ResizeObserver !== 'undefined') lgLensResize = new ResizeObserver(scheduleLiquidSweep)
   if (lgLensMutation === null && typeof MutationObserver !== 'undefined') {
     lgLensMutation = new MutationObserver(() => {
-      if (lgState === null) return
-      sweepNewLensNodes()
-      scheduleLiquidSweep()
+      /* Streaming output mutates the transcript on every token batch; the
+       * first-sight pass must not run once per mutation record. */
+      if (lgState === null || lgSweepRaf !== 0) return
+      lgSweepRaf = window.requestAnimationFrame(() => {
+        lgSweepRaf = 0
+        sweepNewLensNodes()
+        scheduleLiquidSweep()
+      })
     })
     lgLensMutation.observe(document.body, { childList: true, subtree: true })
   }
+  /* Safety net only (the host occasionally rebuilds its style sheets and
+   * drops the material block): the observers cover mounts and resizes, so this
+   * does not need to read layout 40 times a minute on an idle shell. */
   if (lgLensTimer === null && typeof window !== 'undefined') {
-    lgLensTimer = window.setInterval(() => sweepLiquidLens(lgState), 1500)
+    lgLensTimer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') sweepLiquidLens(lgState)
+    }, 5000)
   }
-  sweepLiquidLens(lgState)
 }
 
 /** Stop watching and drop every generated filter. */
 function stopLiquidLens(): void {
   if (lgLensTimer !== null && typeof window !== 'undefined') window.clearInterval(lgLensTimer)
   if (lgLensSweepTimer !== null && typeof window !== 'undefined') window.clearTimeout(lgLensSweepTimer)
+  if (lgSweepRaf !== 0 && typeof window !== 'undefined') window.cancelAnimationFrame(lgSweepRaf)
   lgLensTimer = null
   lgLensSweepTimer = null
+  lgSweepRaf = 0
+  lgLensPrimed = false
   lgLensMutation?.disconnect()
   lgLensMutation = null
   lgLensResize?.disconnect()
@@ -722,4 +870,46 @@ function stopLgPointer(): void {
   lgPointerBound = false
   document.removeEventListener('pointerdown', pressLgPointer, true)
   releaseLgPointer()
+}
+
+// ---------------------------------------------------------------------------
+// Scroll gestures: the material's one per-frame cost.
+// ---------------------------------------------------------------------------
+
+let lgScrollBound = false
+let lgScrollTimer: number | null = null
+
+/**
+ * Flag a scroll gesture for `LG_SCROLL_TAIL` ms after its last event. The
+ * stylesheet answers by dropping the dialog's refraction lens and freezing its
+ * sheen — the two things that turn "new backdrop damage" into a 60ms frame.
+ * Scroll events do not bubble, so this is a capture-phase listener on the
+ * document (any scroller in the shell counts).
+ */
+function noteLgScroll(): void {
+  if (lgState === null || typeof document === 'undefined' || typeof window === 'undefined') return
+  const root = document.documentElement
+  if (root.getAttribute(LG_FLAG) !== '1') return
+  if (root.getAttribute(LG_SCROLL_FLAG) !== '1') root.setAttribute(LG_SCROLL_FLAG, '1')
+  if (lgScrollTimer !== null) window.clearTimeout(lgScrollTimer)
+  lgScrollTimer = window.setTimeout(() => {
+    lgScrollTimer = null
+    /* The element keeps its `--dsu-lg-lens`; only the stylesheet's gate var
+     * held it back, so lifting the flag restores the lens with no re-raster. */
+    document.documentElement.removeAttribute(LG_SCROLL_FLAG)
+  }, LG_SCROLL_TAIL)
+}
+
+function startLgScroll(): void {
+  if (lgScrollBound || typeof document === 'undefined') return
+  lgScrollBound = true
+  document.addEventListener('scroll', noteLgScroll, { capture: true, passive: true })
+}
+
+function stopLgScroll(): void {
+  if (lgScrollTimer !== null && typeof window !== 'undefined') window.clearTimeout(lgScrollTimer)
+  lgScrollTimer = null
+  if (!lgScrollBound) return
+  lgScrollBound = false
+  document.removeEventListener('scroll', noteLgScroll, { capture: true })
 }

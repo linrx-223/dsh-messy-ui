@@ -75,7 +75,8 @@ describe('M1 / M2 / L1 / L10 — control tiers, border-box, label column, radius
   })
 
   it('plugin cards/selectors derive their radius from --dsu-radius / pill tier', () => {
-    expect(appearanceCss).toContain('border-radius: var(--dsu-radius, 12px)')
+    // The appearance group cards are now the reference glass cards (18px).
+    expect(appearanceCss).toContain('border-radius: 18px')
     expect(appearanceCss).toContain('border-radius: var(--dsu-radius, 10px)')
     expect(markdownCss).toContain('border-radius: var(--dsu-radius, 22px)')
     expect(motionCss).toContain('border-radius: var(--dsu-pill-radius, 999px)')
@@ -126,9 +127,10 @@ describe('M9 / M10 / L4 / L5 / L7 / L8 — panel details', () => {
     expect(before).not.toMatch(/rowDisabled/)
   })
 
-  it('disabled chips no longer stack opacity', () => {
-    const block = lgPanelCss.match(/\.lgChip:disabled\s*\{[^}]*\}/)?.[0] ?? ''
-    expect(block).not.toContain('opacity')
+  it('material surfaces are chosen through the multi-select dropdown', () => {
+    expect(lgPanelTsx).toContain('<DshDropdown')
+    expect(lgPanelTsx).toContain('multiple')
+    expect(lgPanelTsx).toContain("'lgSurfacesTitle'")
   })
 
   it('preset hover excludes disabled and uses the border tier', () => {
@@ -144,7 +146,10 @@ describe('M9 / M10 / L4 / L5 / L7 / L8 — panel details', () => {
   })
 
   it('nests the material heading below the section h2', () => {
-    expect(lgPanelTsx).toContain('<h3')
+    // The material block is the reference glass accordion; its header is the
+    // material heading (the section keeps the outer h2).
+    expect(lgPanelTsx).toContain('GlassAccordion')
+    expect(lgPanelTsx).toContain("t('lgTitle')")
     expect(lgPanelTsx).not.toContain('<h2')
   })
 })
@@ -197,8 +202,8 @@ describe('H2 / H8 / H9 / M11 / M12 / M13 / M15 / M16 — behavior wiring', () =>
   })
 
   it('marketplace selectors have accessible names and non-numeric option labels', () => {
-    expect(marketplaceTsx).toContain("aria-label={translator('sort')}")
-    expect(marketplaceTsx).toContain("aria-label={translator('limit')}")
+    expect(marketplaceTsx).toContain("label={translator('sort')}")
+    expect(marketplaceTsx).toContain("label={translator('limit')}")
     expect(marketplaceTsx).toContain("translator('limitOption', { n: count })")
   })
 
@@ -261,8 +266,10 @@ describe('G5 / G9 / G10 / G14 / G7 — material CSS/JS wiring', () => {
     expect(lgPanelCss).toContain("[data-preset='thick']")
   })
 
-  it('new lens surfaces get their filter synchronously on mutation', () => {
+  it('new lens surfaces get their filter before the next paint, at most once per frame', () => {
     expect(liquidGlassTs).toContain('function sweepNewLensNodes')
-    expect(liquidGlassTs).toMatch(/new MutationObserver\(\(\) => \{\s*if \(lgState === null\) return\s*sweepNewLensNodes\(\)/)
+    // A streaming transcript used to re-run the first-sight pass on every
+    // mutation record; it is now coalesced into one rAF (still before paint).
+    expect(liquidGlassTs).toMatch(/new MutationObserver\(\(\) => \{[\s\S]{0,240}requestAnimationFrame\(\(\) => \{[\s\S]{0,120}sweepNewLensNodes\(\)/)
   })
 })

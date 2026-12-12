@@ -14,7 +14,7 @@
 import { DEFAULTS, normalizeConfig, type CustomThemeConfig } from './config.ts'
 import { LG_FIELDS } from './liquid-glass/fields.ts'
 import { resolvePreset } from './presets.ts'
-import { UI_CUSTOM_SETTINGS_NS, type UiCustomSection } from '../shared.ts'
+import { DEFAULT_SWITCH_STYLE, UI_CUSTOM_SETTINGS_NS, type UiCustomSection } from '../shared.ts'
 
 /** One settings mutation op (Host settings service protocol). */
 export interface SettingsOp {
@@ -59,6 +59,18 @@ export interface PluginSettingsScope {
 
 const isSame = (left: unknown, right: unknown): boolean => JSON.stringify(left) === JSON.stringify(right)
 
+/**
+ * Non-theme settings that still need a "default = remove the explicit layer"
+ * comparison. Theme knobs read DEFAULTS; these live beside it so a fresh
+ * default value never becomes an explicit override.
+ */
+const SETTINGS_DEFAULTS: Readonly<Record<string, unknown>> = {
+  switchStyle: DEFAULT_SWITCH_STYLE,
+}
+
+const defaultOf = (field: string): unknown =>
+  field in SETTINGS_DEFAULTS ? SETTINGS_DEFAULTS[field] : (DEFAULTS as unknown as Record<string, unknown>)[field]
+
 /** Slice a raw settings object down to the fields that differ from defaults. */
 const explicitFrom = (source: unknown): Record<string, unknown> => {
   const out: Record<string, unknown> = {}
@@ -66,7 +78,7 @@ const explicitFrom = (source: unknown): Record<string, unknown> => {
   for (const [key, next] of Object.entries(source)) {
     if (key === 'preset') continue
     if (next === undefined) continue
-    if (isSame((DEFAULTS as unknown as Record<string, unknown>)[key], next)) continue
+    if (isSame(defaultOf(key), next)) continue
     out[key] = next
   }
   return out
@@ -241,7 +253,7 @@ export function createSettingsScope(
     },
     async set(field, next) {
       const previous = { ...explicit }
-      const reverted = isSame((DEFAULTS as unknown as Record<string, unknown>)[field], next)
+      const reverted = isSame(defaultOf(field), next)
       if (reverted) delete explicit[field]
       else explicit[field] = next
       value = buildValue()
@@ -277,7 +289,7 @@ export function createSettingsScope(
       const previous = { ...explicit }
       const ops: SettingsOp[] = []
       for (const [field, next] of entries) {
-        const reverted = isSame((DEFAULTS as unknown as Record<string, unknown>)[field], next)
+        const reverted = isSame(defaultOf(field), next)
         if (reverted) delete explicit[field]
         else explicit[field] = next
         ops.push({ op: reverted ? 'unset' : 'set', path: [field], value: next })

@@ -12,6 +12,8 @@ export type MarketplaceKey =
   | 'error' | 'errorHint' | 'errorNetwork' | 'errorHttp' | 'errorInvalid'
   | 'total' | 'sort' | 'sort.stars' | 'sort.date' | 'limit' | 'limitOption'
   | 'sourceLabel' | 'totalLabel'
+  | 'more' | 'menu.githubDesc' | 'menu.copyPackage' | 'menu.copyPackageDesc'
+  | 'copiedPackage' | 'copyPackageFailed'
 
 /** Simplified Chinese copy. */
 export const zh: Record<MarketplaceKey, string> = {
@@ -30,7 +32,7 @@ export const zh: Record<MarketplaceKey, string> = {
   source: '来源',
   'source.bundled': '内置清单',
   'source.remote': 'GitHub',
-  openOnGitHub: 'GitHub 源码',
+  openOnGitHub: '在 GitHub 打开',
   installHint: '把复制的 YAML 追加到 ~/.dsh/profiles/web/cordis.patch.yml（该文件被实时监听，保存即生效）。',
   error: '清单加载失败',
   errorHint: '无法从任何配置的地址加载插件清单。请检查插件配置里的 marketplaceUrl：支持多个地址（用逗号或换行分隔），也可以直接填写 GitHub 仓库地址（自动探测 marketplace.json，缺失时读取仓库信息）；确认后重新点击刷新。',
@@ -45,6 +47,12 @@ export const zh: Record<MarketplaceKey, string> = {
   limitOption: '{n} 个',
   sourceLabel: '来源：',
   totalLabel: 'GitHub 插件总数：',
+  more: '更多',
+  'menu.githubDesc': '在浏览器中打开仓库',
+  'menu.copyPackage': '复制包名',
+  'menu.copyPackageDesc': '复制 npm 包名，便于手动配置',
+  copiedPackage: '包名已复制',
+  copyPackageFailed: '包名复制失败',
 }
 
 /** English copy. */
@@ -64,7 +72,7 @@ export const en: Record<MarketplaceKey, string> = {
   source: 'Source',
   'source.bundled': 'Bundled catalog',
   'source.remote': 'GitHub',
-  openOnGitHub: 'Source on GitHub',
+  openOnGitHub: 'Open on GitHub',
   installHint: 'Append the copied YAML to ~/.dsh/profiles/web/cordis.patch.yml (the file is watched; saving applies it live).',
   error: 'Catalog failed to load',
   errorHint: 'None of the configured sources produced a catalog. Check marketplaceUrl in the plugin config: multiple addresses are supported (comma or newline separated), and a plain GitHub repo URL is probed for marketplace.json, falling back to the repo metadata. Fix it, then refresh again.',
@@ -79,6 +87,12 @@ export const en: Record<MarketplaceKey, string> = {
   limitOption: '{n} items',
   sourceLabel: 'Source: ',
   totalLabel: 'GitHub plugins total: ',
+  more: 'More',
+  'menu.githubDesc': 'Open the repository in your browser',
+  'menu.copyPackage': 'Copy package name',
+  'menu.copyPackageDesc': 'Copy the npm package name for manual setup',
+  copiedPackage: 'Package name copied',
+  copyPackageFailed: 'Could not copy the package name',
 }
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {

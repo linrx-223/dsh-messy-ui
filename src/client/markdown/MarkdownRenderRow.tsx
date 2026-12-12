@@ -8,7 +8,7 @@ import type { InjectFace, PropsLocale, PropsRuntime, TranslateNS } from '@deepse
 import type { SettingsScope } from '@deepseek-ai/dsh-client-runtime/client'
 import type { UiCustomSection } from '../../shared.ts'
 import { SettingsRow } from '../settings/SettingsRow.tsx'
-import css from '../settings/SettingsRow.module.css'
+import { DshSwitch } from '../controls/Switch.tsx'
 
 /** Registration-side preference face. */
 export interface MarkdownRenderRowInjected {
@@ -36,15 +36,11 @@ export function MarkdownRenderRow({ useMdRender, setRenderUserMarkdown, t }: Mar
   const translator = t
   return (
     <SettingsRow title={translator('renderTitle')} desc={translator('renderDesc')}>
-      <label className={css.switch}>
-        <input
-          type="checkbox"
-          className={css.checkbox}
-          aria-label={translator('renderTitle')}
-          checked={enabled}
-          onChange={(event) => setRenderUserMarkdown(event.target.checked)}
-        />
-      </label>
+      <DshSwitch
+        checked={enabled}
+        onChange={setRenderUserMarkdown}
+        label={translator('renderTitle')}
+      />
     </SettingsRow>
   )
 }

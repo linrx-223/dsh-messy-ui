@@ -7,11 +7,13 @@ import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import {
   DEFAULT_HISTORY_LIMIT, DEFAULT_HISTORY_POSITION, DEFAULT_MOTION_STYLE, DEFAULT_NEW_CHAT_MOTION_STYLE,
-  DEFAULT_SIDEBAR_MOTION_STYLE, FEATURES, HISTORY_POSITIONS,
-  MOTION_STYLES, NEW_CHAT_MOTION_STYLES, SIDEBAR_MOTION_STYLES,
+  DEFAULT_SIDEBAR_MOTION_STYLE, DEFAULT_SWITCH_STYLE, FEATURES, HISTORY_POSITIONS,
+  MOTION_STYLES, NEW_CHAT_MOTION_STYLES, SIDEBAR_MOTION_STYLES, SWITCH_STYLES,
 } from './shared.ts'
 import type { ShortcutConfig } from './client/config.ts'
-import type { HistoryPosition, MotionStyle, NewChatMotionStyle, PluginFeature, SidebarMotionStyle, ThemeSection } from './shared.ts'
+import type {
+  HistoryPosition, MotionStyle, NewChatMotionStyle, PluginFeature, SidebarMotionStyle, SwitchStyle, ThemeSection,
+} from './shared.ts'
 
 /** Liquid-glass material fields (设置 → 动效). Defaults live in the shared
  * material contract so the client normalizer and the host schema agree. */
@@ -78,6 +80,9 @@ const UiCustomSectionSchema = z.object({
   newChatMotionEnabled: z.boolean().default(true),
   newChatMotionStyle: z.union([...NEW_CHAT_MOTION_STYLES]).default(DEFAULT_NEW_CHAT_MOTION_STYLE),
   settingsMotionEnabled: z.boolean().default(true),
+  // settings-page switch appearance (standard / rocker / bloom; legacy `ink`
+  // is still accepted by the schema so an old profile keeps loading)
+  switchStyle: z.union([...SWITCH_STYLES, 'ink']).default(DEFAULT_SWITCH_STYLE),
   // liquid glass material (设置 → 动效)
   ...LiquidGlassSchema,
   // shortcuts
@@ -157,6 +162,8 @@ interface UiCustomConfig extends Partial<ThemeSection> {
   newChatMotionStyle?: NewChatMotionStyle
   /** Settings-panel motion (dialog expansion, nav highlight, page switch), default true. */
   settingsMotionEnabled?: boolean
+  /** Settings-page switch appearance (default 'standard'; see SWITCH_STYLES). */
+  switchStyle?: SwitchStyle
   /**
    * Marketplace catalog source(s): raw manifest JSON URL(s) and/or GitHub
    * repo URL(s), comma/newline separated. Seeded into the settings namespace

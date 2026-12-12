@@ -20,6 +20,9 @@ export type MotionKey =
   | 'newChatStyleTitle' | 'newChatStyleDesc'
   | 'styleReveal' | 'styleBloom' | 'styleZoom'
   | 'settingsToggleTitle' | 'settingsToggleDesc'
+  | 'switchStyleTitle' | 'switchStyleDesc'
+  | 'switchStyleStandard' | 'switchStyleRocker' | 'switchStyleBloom'
+  | 'switchPreview'
 
 /** Simplified Chinese copy. */
 export const zh: Record<MotionKey, string> = {
@@ -62,6 +65,12 @@ export const zh: Record<MotionKey, string> = {
   styleZoom: '柔和缩放',
   settingsToggleTitle: '设置界面动效',
   settingsToggleDesc: '打开设置时面板从左下角向中间扩张，切换左侧标签时高亮与页面内容淡入；关闭后立即出现。',
+  switchStyleTitle: '开关款式',
+  switchStyleDesc: '设置页里所有开关的外观与点击动效；选一款后立即全局生效。常规沿用 DSH 原生开关外观与滑动动效，翘板、花朵为额外款式。',
+  switchStyleStandard: '常规',
+  switchStyleRocker: '翘板',
+  switchStyleBloom: '花朵',
+  switchPreview: '试一下开关',
 }
 
 /** English copy. */
@@ -105,6 +114,12 @@ export const en: Record<MotionKey, string> = {
   styleZoom: 'Soft zoom',
   settingsToggleTitle: 'Settings motion',
   settingsToggleDesc: 'The settings dialog expands from the lower-left, nav highlight and page content fade in on switch; off = instant appearance.',
+  switchStyleTitle: 'Switch style',
+  switchStyleDesc: 'The look and click motion of every switch in Settings; picking one applies it everywhere immediately. Standard keeps the stock DSH switch look and slide; rocker and bloom are extras.',
+  switchStyleStandard: 'Standard',
+  switchStyleRocker: 'Rocker',
+  switchStyleBloom: 'Bloom',
+  switchPreview: 'Try the switch',
 }
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {

@@ -1,0 +1,205 @@
+/* Three switch appearances: the host-standard 36×20 switch (default), plus
+   the rocker (92×52) and bloom (110×110) originals from UI Moments (MIT).
+   `zoom` scales the two originals down to a settings-row footprint without
+   rewriting every px value, so a future size tier only changes one number. */
+
+.switch {
+  --sw-accent: var(--dsw-alias-brand-primary);
+  --sw-ink: var(--dsw-alias-label-primary);
+  --sw-muted: var(--dsw-alias-label-tertiary);
+  --sw-raised: var(--dsw-static-neutral-bluish-00);
+  --sw-thumb: var(--dsw-alias-switch-thumb, var(--dsw-static-neutral-bluish-400));
+  --sw-thumb-on: var(--dsw-alias-label-primary-foreground);
+  --sw-rail: var(--dsw-alias-border-l3);
+  --sw-glow: var(--dsw-static-neutral-bluish-00);
+  --sw-shadow: var(--dsw-shadow-lv1);
+  --sw-spring: cubic-bezier(.3, 1.45, .5, 1);
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.switch:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.switch:focus-visible {
+  outline: 2px solid var(--dsu-accent, var(--dsw-alias-brand-primary));
+  outline-offset: 3px;
+}
+
+body[data-ds-dark-theme] .switch {
+  --sw-raised: var(--dsw-static-neutral-bluish-850);
+  --sw-glow: var(--dsw-static-neutral-bluish-950);
+}
+
+/* ── Standard switch ──────────────────────────────────────────────────────
+   A carbon copy of the host's own switch: 36×20 track, 16px thumb, instant
+   colour swap and a 120ms thumb slide — the exact timing the stock control
+   uses, so nothing gives it away as a custom control. */
+
+.standard {
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  /* The host sets `corner-shape: superellipse(1.5)` on html/body and opts its
+     own controls back into real circles; without this the 50% thumb renders
+     as a squircle. */
+  corner-shape: round;
+  background: var(--sw-rail);
+}
+
+.standard[aria-checked='true'] {
+  background: var(--sw-accent);
+}
+
+.standardThumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--sw-thumb);
+  transition: translate 0.12s;
+}
+
+.standard[aria-checked='true'] .standardThumb {
+  translate: 16px 0;
+  background: var(--sw-thumb-on);
+}
+
+/* ── Rocker switch ─────────────────────────────────────────────────────────
+   A wall plate whose face rotates ±13° in a shallow perspective; the pressed
+   half darkens and the live glyph takes the primary ink. */
+
+.rocker {
+  zoom: 0.56;
+  width: 92px;
+  height: 52px;
+  border-radius: 12px;
+  corner-shape: round;
+  background: var(--sw-rail);
+  perspective: 260px;
+}
+
+.rockerFace {
+  position: absolute;
+  inset: 4px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  place-items: center;
+  border-radius: 9px;
+  corner-shape: round;
+  background: linear-gradient(
+    90deg,
+    var(--sw-raised) 50%,
+    color-mix(in srgb, var(--sw-raised) 80%, var(--sw-ink)) 50%
+  );
+  box-shadow: var(--sw-shadow);
+  transform: rotateY(-13deg);
+  transition: transform 0.45s var(--sw-spring), background 0.3s;
+}
+
+.rocker[aria-checked='true'] .rockerFace {
+  transform: rotateY(13deg);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--sw-raised) 80%, var(--sw-ink)) 50%,
+    var(--sw-raised) 50%
+  );
+}
+
+.rockerFace svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--sw-muted);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  transition: stroke 0.3s;
+}
+
+.rocker[aria-checked='true'] .rockerOn,
+.rocker[aria-checked='false'] .rockerOff {
+  stroke: var(--sw-ink);
+}
+
+/* ── Bloom switch ──────────────────────────────────────────────────────────
+   Six petals open in sequence around a hub; the hub recedes to the page tone
+   when the flower is open. */
+
+.bloom {
+  zoom: 0.33;
+  width: 110px;
+  height: 110px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: none;
+}
+
+.petal {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 30px;
+  height: 46px;
+  margin: -46px 0 0 -15px;
+  border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
+  corner-shape: round;
+  background: color-mix(in srgb, var(--sw-accent) 70%, var(--sw-raised));
+  transform-origin: 50% 100%;
+  transform: rotate(var(--r)) scale(.3, .2);
+  opacity: 0.5;
+  transition:
+    transform 0.55s var(--sw-spring) calc(var(--n) * 35ms),
+    opacity 0.3s,
+    background 0.3s;
+}
+
+.bloom[aria-checked='true'] .petal {
+  transform: rotate(var(--r)) scale(1);
+  opacity: 1;
+  background: var(--sw-accent);
+}
+
+.bloom::after {
+  position: absolute;
+  inset: 41px;
+  content: '';
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--sw-raised);
+  box-shadow: var(--sw-shadow);
+  transition: scale 0.45s var(--sw-spring), background 0.3s;
+}
+
+.bloom[aria-checked='true']::after {
+  background: var(--sw-glow);
+  scale: 0.8;
+}
+
+.bloom:hover:not(:disabled)::after {
+  scale: 1.08;
+}
+
+/* Reduced motion keeps every state change instant. */
+@media (prefers-reduced-motion: reduce) {
+  .standard,
+  .standardThumb,
+  .rockerFace,
+  .rockerFace svg,
+  .petal,
+  .bloom::after {
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+  }
+}

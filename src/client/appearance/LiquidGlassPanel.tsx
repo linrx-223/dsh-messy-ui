@@ -16,6 +16,10 @@ import {
   type LiquidGlassConfig, type LiquidGlassNumberField,
 } from '../liquid-glass/fields.ts'
 import type { LiquidGlassKey } from './appearance-locales.ts'
+import { DshDropdown } from '../controls/Dropdown.tsx'
+import { DshSwitch } from '../controls/Switch.tsx'
+import { GlassSlider } from '../controls/glass/GlassSlider.tsx'
+import { GlassAccordion, GlassButton } from '../controls/glass/GlassPrimitives.tsx'
 import css from './LiquidGlassPanel.module.css'
 
 /** Props supplied by the appearance section (the scope actions live in index.ts). */
@@ -164,37 +168,32 @@ export function LiquidGlassPanel({
     </div>
   )
   return (
-    <div className={css.lgSection}>
-      <h3 className={css.heading}>{t('lgTitle')}</h3>
+    <GlassAccordion title={t('lgTitle')} defaultOpen className={css.lgSection}>
       <p className={css.intro}>{t('lgIntro')}</p>
       {failed ? <p className={css.lgError} role="alert">{t('lgSaveFailed')}</p> : null}
       {row(`${css.row} ${css.rowDivider}`, 'lgToggleTitle', 'lgToggleDesc', (
-        <label className={css.switch}>
-          <input
-            type="checkbox"
-            className={css.checkbox}
-            aria-label={t('lgToggleTitle')}
-            checked={enabled}
-            onChange={event => push('liquidGlassEnabled', event.target.checked, true)}
-          />
-        </label>
+        <DshSwitch
+          checked={enabled}
+          onChange={next => push('liquidGlassEnabled', next, true)}
+          label={t('lgToggleTitle')}
+        />
       ))}
       {row(`${css.row} ${css.rowDivider} ${enabled ? '' : css.rowDisabled}`, 'lgPresetTitle', 'lgPresetDesc', (
         <div className={css.presets} role="group" aria-label={t('lgPresetTitle')}>
           {LG_PRESETS.map((preset) => {
             const meta = LG_PRESET_META[preset.id]
             return (
-              <button
+              <GlassButton
                 key={preset.id}
-                type="button"
-                className={css.preset}
+                size="sm"
+                variant="quiet"
                 disabled={!enabled}
                 title={t(meta.desc)}
                 onClick={() => { clearPending(); runBulk(applyLiquidPreset(preset.id)) }}
               >
                 <span className={css.lgSwatch} data-preset={preset.id} aria-hidden />
                 {t(meta.label)}
-              </button>
+              </GlassButton>
             )
           })}
         </div>
@@ -209,16 +208,15 @@ export function LiquidGlassPanel({
               const current = Number(value(slider.field, LG_NUMBERS[slider.field][2]))
               return row(css.lgSliderRow, slider.title, slider.desc, (
                 <div className={css.lgControl}>
-                  <input
-                    type="range"
-                    className={css.lgRange}
+                  <GlassSlider
                     min={slider.min}
                     max={slider.max}
                     step={slider.step}
                     disabled={!enabled}
-                    aria-label={t(slider.title)}
+                    showValue={false}
+                    ariaLabel={t(slider.title)}
                     value={current}
-                    onChange={event => push(slider.field, Number(event.target.value))}
+                    onChange={next => push(slider.field, next)}
                   />
                   <span className={css.lgValue}>{current}</span>
                   {slider.unit !== '' ? <span className={css.lgUnit}>{slider.unit}</span> : null}
@@ -226,45 +224,44 @@ export function LiquidGlassPanel({
               ), slider.field)
             })}
             {group.key === 'light' ? row(css.lgSliderRow, 'lgDepthTitle', 'lgDepthDesc', (
-              <label className={css.switch}>
-                <input
-                  type="checkbox"
-                  className={css.checkbox}
-                  disabled={!enabled}
-                  aria-label={t('lgDepthTitle')}
-                  checked={value('liquidGlassDepth', true) !== false}
-                  onChange={event => push('liquidGlassDepth', event.target.checked, true)}
-                />
-              </label>
+              <DshSwitch
+                checked={value('liquidGlassDepth', true) !== false}
+                onChange={next => push('liquidGlassDepth', next, true)}
+                label={t('lgDepthTitle')}
+                disabled={!enabled}
+              />
             ), 'depth') : null}
           </div>
         ))}
         {row(css.lgSliderRow, 'lgSurfacesTitle', 'lgSurfacesDesc', (
-          <div className={css.lgChips} role="group" aria-label={t('lgSurfacesTitle')}>
-            {LG_SURFACES.map((surface) => {
-              const on = value(surface.field, surface.defaultOn) === true
-              return (
-                <button
-                  key={surface.key}
-                  type="button"
-                  className={`${css.lgChip} ${on ? css.lgChipOn : ''}`}
-                  aria-pressed={on}
-                  disabled={!enabled}
-                  onClick={() => push(surface.field, !on, true)}
-                >
-                  {t(`lgSurface_${surface.key}` as LiquidGlassKey)}
-                </button>
-              )
-            })}
-          </div>
+          <DshDropdown
+            multiple
+            label={t('lgSurfacesTitle')}
+            values={LG_SURFACES.filter(surface => value(surface.field, surface.defaultOn) === true).map(surface => surface.key)}
+            options={LG_SURFACES.map(surface => ({
+              id: surface.key,
+              label: t(`lgSurface_${surface.key}` as LiquidGlassKey),
+            }))}
+            onToggle={(key) => {
+              const surface = LG_SURFACES.find(entry => entry.key === key)
+              if (surface === undefined) return
+              push(surface.field, value(surface.field, surface.defaultOn) !== true, true)
+            }}
+            disabled={!enabled}
+            className={css.surfaceSelect}
+          />
         ))}
         <p className={css.lgNote}>{t('lgNote')}</p>
       </div>
       {row(`${css.row} ${css.rowDivider}`, 'lgResetTitle', 'lgResetDesc', (
-        <button type="button" className={css.selector} onClick={() => { clearPending(); runBulk(resetLiquid()) }}>
+        <GlassButton
+          size="sm"
+          variant="ghost"
+          onClick={() => { clearPending(); runBulk(resetLiquid()) }}
+        >
           {t('lgReset')}
-        </button>
+        </GlassButton>
       ))}
-    </div>
+    </GlassAccordion>
   )
 }

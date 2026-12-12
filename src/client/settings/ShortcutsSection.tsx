@@ -2,13 +2,13 @@
  * workspace for the new-conversation shortcut, one-to-one model shortcuts,
  * and the save/reset footer. */
 
-import { useState } from 'react'
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import { IconChevronDownOutlineRegular, Menu } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ShortcutAction } from '../shortcuts.ts'
 import type { ShortcutsKey } from '../locales.ts'
 import type { ShortcutsSettingsInjected } from './contract.ts'
 import { KeyCapture } from './KeyCapture.tsx'
+import { DshDropdown } from '../controls/Dropdown.tsx'
+import { GlassButton } from '../controls/glass/GlassPrimitives.tsx'
 import css from './ShortcutsSection.module.css'
 
 /** Props the renderer binds for the section. */
@@ -40,8 +40,6 @@ export function ShortcutsSection({
   const workspaces = useWorkspaces((value) => value)
   const models = useModels((value) => value)
   const editable = state.writable && !state.saving
-  const [wsOpen, setWsOpen] = useState(false)
-  const [modelOpen, setModelOpen] = useState<number | null>(null)
   const items = workspaces?.items ?? []
   // Cross-feature gate: the usage-panel binding only makes sense (and only
   // dispatches) when the usage feature is mounted too.
@@ -75,50 +73,30 @@ export function ShortcutsSection({
                 t={t}
                 disabled={!editable}
               />
-              <button
-                type="button"
-                className={css.reset}
+              <GlassButton
+                size="sm"
+                variant="ghost"
                 disabled={!editable}
                 onClick={() => resetField(row.field)}
               >
                 {t('reset')}
-              </button>
+              </GlassButton>
             </div>
           ))}
 
           {/* Default workspace: where the new-conversation shortcut opens. */}
           <div className={css.row}>
             <label className={css.label} htmlFor="default-workspace">{t('defaultWorkspaceTitle')}</label>
-            <Menu
-              open={wsOpen}
-              onClose={() => { setWsOpen(false) }}
-              items={[
+            <DshDropdown
+              id="default-workspace"
+              label={t('defaultWorkspaceTitle')}
+              value={state.draft.defaultWorkspace}
+              options={[
                 { id: '', label: t('defaultWorkspaceNone') },
                 ...items.map(workspace => ({ id: workspace.workspaceId, label: workspace.title })),
               ]}
-              selectedId={state.draft.defaultWorkspace}
-              onSelect={(id) => {
-                setWsOpen(false)
-                setDefaultWorkspace(id)
-              }}
-              align="end"
-              portal
-              anchor={(
-                <button
-                  type="button"
-                  id="default-workspace"
-                  className={css.selector}
-                  aria-haspopup="menu"
-                  aria-expanded={wsOpen}
-                  disabled={!editable}
-                  onClick={() => { setWsOpen(value => !value) }}
-                >
-                  {state.draft.defaultWorkspace === ''
-                    ? t('defaultWorkspaceNone')
-                    : (items.find(workspace => workspace.workspaceId === state.draft.defaultWorkspace)?.title ?? state.draft.defaultWorkspace)}
-                  <IconChevronDownOutlineRegular className={css.chevron} />
-                </button>
-              )}
+              disabled={!editable}
+              onChange={setDefaultWorkspace}
             />
           </div>
           <p className={css.rowDesc}>{t('defaultWorkspaceDesc')}</p>
@@ -132,8 +110,6 @@ export function ShortcutsSection({
             ) : (
               <div className={css.modelList}>
                 {state.draft.modelShortcuts.map((entry, index) => {
-                  const target = models.options.find(option =>
-                    option.provider === entry.provider && option.model === entry.model)
                   return (
                     <div className={css.modelRow} key={index}>
                       <KeyCapture
@@ -143,48 +119,32 @@ export function ShortcutsSection({
                         t={t}
                         disabled={!editable}
                       />
-                      <Menu
-                        open={modelOpen === index}
-                        onClose={() => { setModelOpen(null) }}
-                        items={models.options.map(option => ({
+                      <DshDropdown
+                        label={t('modelShortcutPickTarget')}
+                        value={entry.provider === '' || entry.model === '' ? '' : `${entry.provider}:${entry.model}`}
+                        placeholder={t('modelShortcutPickTarget')}
+                        options={models.options.map(option => ({
                           id: `${option.provider}:${option.model}`,
                           label: option.label,
                         }))}
-                        selectedId={entry.provider === '' || entry.model === '' ? '' : `${entry.provider}:${entry.model}`}
-                        onSelect={(id) => {
-                          setModelOpen(null)
+                        disabled={!state.writable || models.options.length === 0}
+                        onChange={(id) => {
                           const separator = id.indexOf(':')
                           if (separator > 0) {
                             setModelShortcutTarget(index, id.slice(0, separator), id.slice(separator + 1))
                           }
                         }}
-                        align="end"
-                        portal
-                        anchor={(
-                          <button
-                            type="button"
-                            className={css.modelTarget}
-                            aria-haspopup="menu"
-                            aria-expanded={modelOpen === index}
-                            disabled={!state.writable || models.options.length === 0}
-                            onClick={() => { setModelOpen(current => current === index ? null : index) }}
-                          >
-                            {entry.provider === '' || entry.model === ''
-                              ? t('modelShortcutPickTarget')
-                              : target?.label ?? `${entry.provider} / ${entry.model}`}
-                            <IconChevronDownOutlineRegular className={css.chevron} />
-                          </button>
-                        )}
                       />
-                      <button
-                        type="button"
-                        className={css.modelRemove}
+                      <GlassButton
+                        size="sm"
+                        variant="ghost"
+                        iconOnly
                         aria-label={t('modelShortcutRemove')}
                         disabled={!editable}
                         onClick={() => removeModelShortcut(index)}
                       >
                         ✕
-                      </button>
+                      </GlassButton>
                     </div>
                   )
                 })}
@@ -192,27 +152,27 @@ export function ShortcutsSection({
             )}
             {models.status === 'error' && <p className={css.modelDesc}>{t('modelCatalogUnavailable')}</p>}
             {models.status === 'ready' && models.options.length === 0 && <p className={css.modelDesc}>{t('modelCatalogEmpty')}</p>}
-            <button
-              type="button"
-              className={css.modelAdd}
+            <GlassButton
+              size="sm"
+              variant="quiet"
               disabled={!editable}
               onClick={addModelShortcut}
             >
               {t('modelShortcutAdd')}
-            </button>
+            </GlassButton>
           </div>
         </div>
       )}
       <div className={css.footer}>
         {state.dirty ? <span className={css.dirty}>{t('dirty')}</span> : null}
-        <button
-          type="button"
-          className={css.save}
+        <GlassButton
+          variant="primary"
+          size="sm"
           disabled={!state.dirty || !editable}
           onClick={save}
         >
           {state.saving ? t('saving') : t('save')}
-        </button>
+        </GlassButton>
       </div>
     </div>
   )

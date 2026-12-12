@@ -5,10 +5,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--dsu-space-3, 12px);
-  padding: var(--dsu-space-3, 12px);
-  border-radius: var(--dsu-radius, 12px);
-  border: 1px solid var(--dsw-alias-border-l2);
-  background: color-mix(in srgb, var(--dsw-alias-bg-base) 78%, transparent);
 }
 
 .heading {
@@ -59,17 +55,10 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
-.switch {
+/* Surface multi-select: keep the trigger on one line in the row. */
+.surfaceSelect {
   flex: none;
-  display: inline-flex;
-  align-items: center;
-}
-
-.checkbox {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--dsw-alias-brand-primary);
-  cursor: pointer;
+  max-width: 100%;
 }
 
 /* Preset pill row: three one-click material combos. */
@@ -181,42 +170,6 @@
   font-size: 11px;
   line-height: 16px;
   color: var(--dsw-alias-label-tertiary);
-}
-
-.lgChips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  max-width: 420px;
-}
-
-.lgChip {
-  height: 28px;
-  padding: 0 12px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsu-pill-radius, 999px);
-  background: transparent;
-  font: inherit;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--dsw-alias-label-primary);
-  cursor: pointer;
-  transition: border-color 0.16s ease, background-color 0.16s ease;
-}
-
-.lgChip:hover:not(:disabled) {
-  border-color: var(--dsw-alias-border-l3);
-}
-
-/* The parent .lgDim already dims the whole group; a second opacity here
-   stacked to an unreadable ~0.125 effective alpha. */
-.lgChip:disabled {
-  cursor: default;
-}
-
-.lgChipOn {
-  border-color: var(--dsw-alias-brand-primary);
-  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 16%, transparent);
 }
 
 .lgDim {

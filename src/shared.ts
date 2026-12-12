@@ -202,6 +202,38 @@ export const isSidebarMotionStyle = (value: unknown): value is SidebarMotionStyl
   typeof value === 'string' && (SIDEBAR_MOTION_STYLES as readonly string[]).includes(value)
 
 /**
+ * Settings-page switch appearances: `standard` (the host's own 36×20 switch,
+ * with the ink-drop animation), `rocker` (a wall switch tilts in perspective)
+ * and `bloom` (six petals unfold around the hub). All three keep the checkbox
+ * semantics: a button with role="switch" and aria-checked.
+ */
+export const SWITCH_STYLES = ['standard', 'rocker', 'bloom'] as const
+
+/** One switch appearance id (see {@link SWITCH_STYLES}). */
+export type SwitchStyle = typeof SWITCH_STYLES[number]
+
+/** Shipped switch appearance (the host-standard switch). */
+export const DEFAULT_SWITCH_STYLE: SwitchStyle = 'standard'
+
+/**
+ * Legacy ids from the first port: the ink switch was renamed to `standard`
+ * (same ink-drop animation, host-standard geometry). Reading an old value
+ * falls back to `standard` instead of clearing the user's choice.
+ */
+export const SWITCH_STYLE_ALIASES: Readonly<Record<string, SwitchStyle>> = { ink: 'standard' }
+
+/** Guard for a current SwitchStyle value (legacy ids are not accepted). */
+export const isSwitchStyle = (value: unknown): value is SwitchStyle =>
+  typeof value === 'string' && (SWITCH_STYLES as readonly string[]).includes(value)
+
+/** Normalize a stored switch style, mapping the legacy `ink` id to `standard`. */
+export const normalizeSwitchStyle = (value: unknown): SwitchStyle => {
+  if (isSwitchStyle(value)) return value
+  if (typeof value === 'string' && value in SWITCH_STYLE_ALIASES) return SWITCH_STYLE_ALIASES[value]!
+  return DEFAULT_SWITCH_STYLE
+}
+
+/**
  * One curated motion combo: a single click applies the whole configuration
  * (every toggle + every style), so a user who wants motion without tuning each
  * option can adopt a preset as-is. Presets are pure configuration bundles —
@@ -347,4 +379,10 @@ export interface UiCustomSection extends ThemeSection, ShortcutsSection, History
   discoverSort?: 'stars' | 'date'
   /** How many discovered entries to show (1–100, default 30). */
   discoverLimit?: number
+  /**
+   * Which appearance every settings-page switch uses (ink / rocker / bloom,
+   * see SWITCH_STYLES). Defaults to the ink switch; the 动效 section's style
+   * row changes it and the whole page re-renders live.
+   */
+  switchStyle?: SwitchStyle
 }

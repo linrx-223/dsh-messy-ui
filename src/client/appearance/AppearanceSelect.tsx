@@ -3,7 +3,7 @@
  * the raw Windows highlight in the screenshot), so no stylesheet could give
  * it the material; the host Menu is a real `role=menu` card, which is exactly
  * the surface the liquid-glass module already styles. */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { IconChevronDownOutlineRegular, Menu } from '@deepseek-ai/dsh-client-ui-primitives'
 import css from './AppearanceSection.module.css'
 
@@ -32,6 +32,21 @@ export interface AppearanceSelectProps {
 export function AppearanceSelect({ id, value, options, disabled = false, onSelect }: AppearanceSelectProps) {
   const [open, setOpen] = useState(false)
   const selected = options.find(option => option.id === value)
+
+  /* The portaled menu is placed once, in viewport coordinates; the settings
+     pane scrolls underneath it, so the list used to drift away from its
+     trigger and end up on top of other rows. Close on any scroll that is not
+     the menu's own list (a <select> behaves the same way). */
+  useEffect(() => {
+    if (!open) return undefined
+    const onScroll = (event: Event): void => {
+      const target = event.target
+      if (target instanceof Element && target.closest('[role=menu]') !== null) return
+      setOpen(false)
+    }
+    window.addEventListener('scroll', onScroll, true)
+    return () => { window.removeEventListener('scroll', onScroll, true) }
+  }, [open])
 
   return (
     <Menu

@@ -57,19 +57,6 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
-.switch {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-}
-
-.checkbox {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--dsw-alias-brand-primary);
-  cursor: pointer;
-}
-
 .selector {
   display: inline-flex;
   align-items: center;
@@ -136,6 +123,49 @@
   color: var(--dsw-alias-label-primary);
 }
 
+/* Switch-style row: a live preview control next to a three-way segmented
+   picker, so the choice is felt before leaving the page. */
+.switchStyle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.stylePicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsu-pill-radius, 999px);
+  background: var(--dsw-specific-input-major);
+}
+
+.styleOption {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--dsu-pill-radius, 999px);
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  line-height: 26px;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.styleOption:hover:not(:disabled) {
+  color: var(--dsw-alias-label-primary);
+}
+
+.styleOptionOn,
+.styleOptionOn:hover {
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 14%, transparent);
+  color: var(--dsw-alias-brand-text);
+}
+
 /* Narrow panes: control columns drop below the copy instead of clipping. */
 @media (max-width: 560px) {
   .row {
@@ -147,6 +177,12 @@
   }
 
   .presets {
+    flex-wrap: wrap;
+  }
+
+  .switchStyle {
+    width: 100%;
+    justify-content: flex-start;
     flex-wrap: wrap;
   }
 }

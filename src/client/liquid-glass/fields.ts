@@ -21,7 +21,10 @@ export const LG_FLAG = 'data-dsu-lg'
  * that and must stay viewport-fixed). */
 export const LG_SURFACES = [
   { key: 'dialog', field: 'liquidGlassSurfaceDialog', sel: ['[role=dialog]'], pseudo: true, lens: true, defaultOn: true },
-  { key: 'menu', field: 'liquidGlassSurfaceMenu', sel: ['[role=menu]'], pseudo: true, lens: true, defaultOn: true },
+  // Menus are small and sit directly over page rows: the edge lens bends a
+  // bright element behind them (an accent-filled slider track) into a visible
+  // blue band along the rim, which reads as the page piercing the card.
+  { key: 'menu', field: 'liquidGlassSurfaceMenu', sel: ['[role=menu]'], pseudo: true, lens: false, defaultOn: true },
   { key: 'composer', field: 'liquidGlassSurfaceComposer', sel: ["[class*='_composerSeat'] [class*='_card']"], pseudo: true, lens: true, defaultOn: true },
   { key: 'sidebar', field: 'liquidGlassSurfaceSidebar', sel: ["[class*='_sidebarCol']"], pseudo: false, lens: true, defaultOn: false, layer: true },
   { key: 'header', field: 'liquidGlassSurfaceHeader', sel: ["[class*='_centerCol'] header"], pseudo: false, lens: true, defaultOn: false },

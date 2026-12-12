@@ -1,9 +1,10 @@
 /** App-usage panel: model filter, time-range tabs, KPI cards, a bar trend, and top sessions. */
 
-import { useId, useState, type KeyboardEvent } from 'react'
+import { useId, useState } from 'react'
 import type { SnapshotSelectorHook, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SessionListState } from '@deepseek-ai/dsh-client-runtime/client'
-import { IconChevronDownOutlineRegular, Menu } from '@deepseek-ai/dsh-client-ui-primitives'
+import { DshDropdown } from '../controls/Dropdown.tsx'
+import { GlassSegmented } from '../controls/glass/GlassPrimitives.tsx'
 import {
   USAGE_RANGES, aggregateUsage, decodeUsageRow, formatDuration, formatTokens,
   rangeStartMs, usageByBucket, usageModelKeys, usageOfRow, usageTokens, type UsageRange,
@@ -40,7 +41,6 @@ export function UsagePanel({ useSessions, t }: UsagePanelProps) {
   const list = useSessions((value) => value)
   const [range, setRange] = useState<UsageRange>('week')
   const [modelKey, setModelKey] = useState<string | null>(null)
-  const [modelOpen, setModelOpen] = useState(false)
   const tabsId = useId()
   const panelId = `${tabsId}-panel`
   const tabId = (id: UsageRange): string => `${tabsId}-${id}`
@@ -96,68 +96,26 @@ export function UsagePanel({ useSessions, t }: UsagePanelProps) {
   const hitTokens = total.cacheReadTokens + total.inputTokens
   const hitRate = hitTokens === 0 ? 0 : total.cacheReadTokens / hitTokens
 
-  // Roving tabindex: arrows / Home / End move the selected tab and focus it.
-  const onTabKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-    const index = USAGE_RANGES.indexOf(range)
-    let next: UsageRange | undefined
-    if (event.key === 'ArrowRight') next = USAGE_RANGES[(index + 1) % USAGE_RANGES.length]
-    else if (event.key === 'ArrowLeft') next = USAGE_RANGES[(index - 1 + USAGE_RANGES.length) % USAGE_RANGES.length]
-    else if (event.key === 'Home') next = USAGE_RANGES[0]
-    else if (event.key === 'End') next = USAGE_RANGES[USAGE_RANGES.length - 1]
-    if (next === undefined) return
-    event.preventDefault()
-    setRange(next)
-    document.getElementById(tabId(next))?.focus()
-  }
-
   return (
     <div className={css.section}>
       <div className={css.toolbar}>
-        <div className={css.tabs} role="tablist" aria-label={t('rangeAria')} onKeyDown={onTabKeyDown}>
-          {USAGE_RANGES.map((id) => (
-            <button
-              key={id}
-              id={tabId(id)}
-              type="button"
-              role="tab"
-              aria-selected={id === range}
-              aria-controls={panelId}
-              tabIndex={id === range ? 0 : -1}
-              className={id === range ? `${css.tab} ${css.tabActive}` : css.tab}
-              onClick={() => setRange(id)}
-            >
-              {t(`range.${id}`)}
-            </button>
-          ))}
-        </div>
+        <GlassSegmented
+          options={USAGE_RANGES.map(id => ({ value: id, label: t(`range.${id}`) }))}
+          value={range}
+          onChange={setRange}
+          label={t('rangeAria')}
+          idOf={tabId}
+          panelId={panelId}
+        />
         {modelKeys.length > 0 && (
-          <Menu
-            open={modelOpen}
-            onClose={() => { setModelOpen(false) }}
-            items={[
+          <DshDropdown
+            label={t('model.all')}
+            value={activeModel ?? ''}
+            options={[
               { id: '', label: t('model.all') },
               ...modelKeys.map(key => ({ id: key, label: modelLabel(key) })),
             ]}
-            selectedId={activeModel ?? ''}
-            onSelect={(id) => {
-              setModelOpen(false)
-              setModelKey(id === '' ? null : id)
-            }}
-            align="end"
-            portal
-            anchor={(
-              <button
-                type="button"
-                className={css.model}
-                aria-label={t('model.all')}
-                aria-haspopup="menu"
-                aria-expanded={modelOpen}
-                onClick={() => { setModelOpen(value => !value) }}
-              >
-                {activeModel === null ? t('model.all') : modelLabel(activeModel)}
-                <IconChevronDownOutlineRegular className={css.chevron} />
-              </button>
-            )}
+            onChange={(id) => { setModelKey(id === '' ? null : id) }}
           />
         )}
       </div>

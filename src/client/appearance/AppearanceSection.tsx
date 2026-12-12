@@ -13,6 +13,9 @@ import { FONT_PRESETS } from '../font-presets.ts'
 import { AppearancePreview } from './AppearancePreview.tsx'
 import { AppearanceSelect } from './AppearanceSelect.tsx'
 import { LiquidGlassPanel } from './LiquidGlassPanel.tsx'
+import { DshSwitch } from '../controls/Switch.tsx'
+import { GlassSlider } from '../controls/glass/GlassSlider.tsx'
+import { GlassButton, GlassBadge, GlassCard, GlassInput } from '../controls/glass/GlassPrimitives.tsx'
 import css from './AppearanceSection.module.css'
 
 /** Props the renderer binds for the section. */
@@ -77,20 +80,20 @@ function GroupCard({
   children: ReactNode
 }) {
   return (
-    <div className={css.card}>
+    <GlassCard className={css.card}>
       <div className={css.groupHeader}>
         <h3 className={css.cardTitle}>{title}</h3>
-        <button
-          type="button"
-          className={css.groupReset}
+        <GlassButton
+          size="sm"
+          variant="ghost"
           disabled={!writable}
           onClick={() => onReset(group)}
         >
           {resetLabel}
-        </button>
+        </GlassButton>
       </div>
       {children}
-    </div>
+    </GlassCard>
   )
 }
 
@@ -155,7 +158,7 @@ const PresetCard = memo(function PresetCard({
           <span className={css.presetName}>{name}</span>
           <span className={css.presetGlass}>{glassLabel}</span>
         </span>
-        {active ? <span className={css.presetBadge}>{badge}</span> : null}
+        {active ? <GlassBadge accent className={css.presetBadge}>{badge}</GlassBadge> : null}
         {description !== undefined ? <span className={css.presetDesc}>{description}</span> : null}
       </button>
       {onRemove !== undefined ? (
@@ -299,27 +302,27 @@ export function AppearanceSection({
       <div className={css.preference}>{renderSlot('settings.appearance.item', {})}</div>
 
       {/* Live preview: a mini UI that follows every parameter below. */}
-      <div className={css.card}>
+      <GlassCard className={css.card}>
         <div className={css.groupHeader}>
           <h3 className={css.cardTitle}>{translator('previewTitle')}</h3>
-          <button
-            type="button"
-            className={css.inspire}
+          <GlassButton
+            size="sm"
+            variant="quiet"
             disabled={!editable}
             onClick={randomInspiration}
           >
             {translator('randomInspiration')}
-          </button>
+          </GlassButton>
         </div>
         <AppearancePreview config={state.draftConfig} badgeLabel={translator('previewBadge')} />
         <p className={css.hint}>{translator('previewHint')}</p>
-      </div>
+      </GlassCard>
 
       {/* Preset gallery: a click applies the preset to the whole interface at
           once and loads it into the form below; 保存 keeps it, 取消预览
           reverts. Each thumbnail is painted from the preset's own values, the
           「当前」card from the theme the document shows. */}
-      <div className={css.card}>
+      <GlassCard className={css.card}>
         <h3 className={css.cardTitle}>{translator('presetTitle')}</h3>
         <p className={css.hint}>{translator('presetHint')}</p>
         <div className={css.presetGrid}>
@@ -345,8 +348,7 @@ export function AppearanceSection({
         {/* 我的预设: save the current draft as a personal preset; saved presets
             join the gallery with a remove action outside the card button. */}
         <div className={css.presetSaveRow}>
-          <input
-            className={css.presetNameInput}
+          <GlassInput
             type="text"
             value={presetName}
             placeholder={translator('myPresetName')}
@@ -354,14 +356,14 @@ export function AppearanceSection({
             onChange={(event) => setPresetName(event.target.value)}
             onKeyDown={(event) => { if (event.key === 'Enter') handleSaveMyPreset() }}
           />
-          <button
-            type="button"
-            className={css.presetSave}
+          <GlassButton
+            size="sm"
+            variant="quiet"
             disabled={!editable || presetName.trim() === ''}
             onClick={handleSaveMyPreset}
           >
             {translator('saveMyPreset')}
-          </button>
+          </GlassButton>
         </div>
         {state.myPresets.length > 0 && (
           <div className={css.presetGrid}>
@@ -385,15 +387,14 @@ export function AppearanceSection({
             })}
           </div>
         )}
-      </div>
+      </GlassCard>
 
       {/* 背景: wallpaper + glass + gradient + scrim + tone. */}
       <GroupCard title={translator('groupBackground')} resetLabel={translator('groupReset')} group="background" writable={editable} onReset={resetGroup}>
         <div className={css.row}>
           <label className={css.label} htmlFor="appearance-wallpaper">{translator('wallpaper')}</label>
-          <input
+          <GlassInput
             id="appearance-wallpaper"
-            className={css.text}
             type="text"
             value={str('wallpaper', '')}
             disabled={!editable}
@@ -404,9 +405,8 @@ export function AppearanceSection({
 
         <div className={css.row}>
           <label className={css.label} htmlFor="appearance-gradient">{translator('gradient')}</label>
-          <input
+          <GlassInput
             id="appearance-gradient"
-            className={css.text}
             type="text"
             value={str('gradient', '')}
             disabled={!editable}
@@ -418,16 +418,15 @@ export function AppearanceSection({
         <div className={css.row}>
           <label className={css.label} htmlFor="appearance-darkScrim">{translator('darkScrim')}</label>
           <span className={css.slider}>
-            <input
+            <GlassSlider
               id="appearance-darkScrim"
-              className={css.range}
-              type="range"
+              value={num('darkScrim', 0)}
               min={0}
               max={100}
-              value={num('darkScrim', 0)}
-              style={{ ['--fill' as string]: `${num('darkScrim', 0)}%` }}
               disabled={!editable}
-              onChange={(event) => setField('darkScrim', Number(event.target.value))}
+              showValue={false}
+              ariaLabel={translator('darkScrim')}
+              onChange={(next) => setField('darkScrim', next)}
             />
             <span className={css.rangeValue}>{num('darkScrim', 0)}%</span>
           </span>
@@ -458,8 +457,7 @@ export function AppearanceSection({
               disabled={!editable}
               onChange={(event) => setField('accent', event.target.value)}
             />
-            <input
-              className={css.text}
+            <GlassInput
               type="text"
               value={accent}
               disabled={!editable}
@@ -488,17 +486,13 @@ export function AppearanceSection({
         </div>
 
         <div className={css.row}>
-          <label className={css.label} htmlFor="appearance-autoAccent">{translator('autoAccent')}</label>
-          <span className={css.check}>
-            <input
-              id="appearance-autoAccent"
-              className={css.checkbox}
-              type="checkbox"
-              checked={bool('autoAccent', false)}
-              disabled={!editable}
-              onChange={(event) => setField('autoAccent', event.target.checked)}
-            />
-          </span>
+          <span className={css.label}>{translator('autoAccent')}</span>
+          <DshSwitch
+            checked={bool('autoAccent', false)}
+            disabled={!editable}
+            onChange={(next) => setField('autoAccent', next)}
+            label={translator('autoAccent')}
+          />
         </div>
 
         <div className={css.row}>
@@ -512,8 +506,7 @@ export function AppearanceSection({
               disabled={!editable}
               onChange={(event) => setField('darkAccent', event.target.value)}
             />
-            <input
-              className={css.text}
+            <GlassInput
               type="text"
               value={str('darkAccent', '')}
               placeholder={translator('darkAccentPlaceholder')}
@@ -531,16 +524,15 @@ export function AppearanceSection({
           <div key={slider.field} className={css.row}>
             <label className={css.label} htmlFor={`appearance-${slider.field}`}>{translator(slider.label)}</label>
             <span className={css.slider}>
-              <input
+              <GlassSlider
                 id={`appearance-${slider.field}`}
-                className={css.range}
-                type="range"
+                value={num(slider.field, 100)}
                 min={0}
                 max={100}
-                value={num(slider.field, 100)}
-                style={{ ['--fill' as string]: `${num(slider.field, 100)}%` }}
                 disabled={!editable}
-                onChange={(event) => setField(slider.field, Number(event.target.value))}
+                showValue={false}
+                ariaLabel={translator(slider.label)}
+                onChange={(next) => setField(slider.field, next)}
               />
               <span className={css.rangeValue}>{num(slider.field, 100)}%</span>
             </span>
@@ -564,9 +556,8 @@ export function AppearanceSection({
 
         <div className={css.row}>
           <label className={css.label} htmlFor="appearance-font">{translator('fontFamily')}</label>
-          <input
+          <GlassInput
             id="appearance-font"
-            className={css.text}
             type="text"
             value={str('fontFamily', '')}
             disabled={!editable}
@@ -576,9 +567,8 @@ export function AppearanceSection({
 
         <div className={css.row}>
           <label className={css.label} htmlFor="appearance-codeFont">{translator('codeFontFamily')}</label>
-          <input
+          <GlassInput
             id="appearance-codeFont"
-            className={css.text}
             type="text"
             value={str('codeFontFamily', '')}
             disabled={!editable}
@@ -589,17 +579,16 @@ export function AppearanceSection({
         <div className={css.row}>
           <label className={css.label} htmlFor="appearance-fontScale">{translator('fontScale')}</label>
           <span className={css.slider}>
-            <input
+            <GlassSlider
               id="appearance-fontScale"
-              className={css.range}
-              type="range"
+              value={num('fontScale', 1)}
               min={0.9}
               max={1.1}
               step={0.05}
-              value={num('fontScale', 1)}
-              style={{ ['--fill' as string]: `${((num('fontScale', 1) - 0.9) / 0.2) * 100}%` }}
               disabled={!editable}
-              onChange={(event) => setField('fontScale', Number(event.target.value))}
+              showValue={false}
+              ariaLabel={translator('fontScale')}
+              onChange={(next) => setField('fontScale', next)}
             />
             <span className={css.rangeValue}>×{num('fontScale', 1).toFixed(2)}</span>
           </span>
@@ -610,32 +599,24 @@ export function AppearanceSection({
       {/* 质感: the opt-in refinement knobs. */}
       <GroupCard title={translator('refineTitle')} resetLabel={translator('groupReset')} group="refine" writable={editable} onReset={resetGroup}>
         <div className={css.row}>
-          <label className={css.label} htmlFor="appearance-focusGlow">{translator('focusGlow')}</label>
-          <span className={css.check}>
-            <input
-              id="appearance-focusGlow"
-              className={css.checkbox}
-              type="checkbox"
-              checked={str('focusGlow', 'inherit') === 'on'}
-              disabled={!editable}
-              onChange={(event) => setField('focusGlow', event.target.checked ? 'on' : 'inherit')}
-            />
-          </span>
+          <span className={css.label}>{translator('focusGlow')}</span>
+          <DshSwitch
+            checked={str('focusGlow', 'inherit') === 'on'}
+            disabled={!editable}
+            onChange={(next) => setField('focusGlow', next ? 'on' : 'inherit')}
+            label={translator('focusGlow')}
+          />
         </div>
 
         {(['scrollbarAccent', 'vignette'] as const).map((field) => (
           <div key={field} className={css.row}>
-            <label className={css.label} htmlFor={`appearance-${field}`}>{translator(field)}</label>
-            <span className={css.check}>
-              <input
-                id={`appearance-${field}`}
-                className={css.checkbox}
-                type="checkbox"
-                checked={bool(field, false)}
-                disabled={!editable}
-                onChange={(event) => setField(field, event.target.checked)}
-              />
-            </span>
+            <span className={css.label}>{translator(field)}</span>
+            <DshSwitch
+              checked={bool(field, false)}
+              disabled={!editable}
+              onChange={(next) => setField(field, next)}
+              label={translator(field)}
+            />
           </div>
         ))}
       </GroupCard>
@@ -655,41 +636,41 @@ export function AppearanceSection({
       <div className={css.footer}>
         {state.dirty ? <span className={css.dirty}>{translator('dirty')}</span> : null}
         {state.previewing ? <span className={css.previewing}>{translator('previewing')}</span> : null}
-        <button
-          type="button"
-          className={css.reset}
+        <GlassButton
+          variant="ghost"
+          size="sm"
           disabled={!editable}
           onClick={resetAll}
         >
           {translator('reset')}
-        </button>
+        </GlassButton>
         {state.previewing ? (
-          <button
-            type="button"
-            className={css.cancel}
+          <GlassButton
+            variant="quiet"
+            size="sm"
             disabled={!editable}
             onClick={cancelPreview}
           >
             {translator('cancelPreview')}
-          </button>
+          </GlassButton>
         ) : (
-          <button
-            type="button"
-            className={css.preview}
+          <GlassButton
+            variant="quiet"
+            size="sm"
             disabled={!state.dirty || !state.writable || state.saving}
             onClick={handlePreview}
           >
             {translator('preview')}
-          </button>
+          </GlassButton>
         )}
-        <button
-          type="button"
-          className={css.save}
+        <GlassButton
+          variant="primary"
+          size="sm"
           disabled={!state.dirty || !state.writable || state.saving}
           onClick={save}
         >
           {state.saving ? translator('saving') : translator('save')}
-        </button>
+        </GlassButton>
       </div>
     </div>
   )

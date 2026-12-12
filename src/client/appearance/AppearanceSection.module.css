@@ -33,9 +33,7 @@
   flex-direction: column;
   gap: var(--dsu-space-3, 12px);
   padding: var(--dsu-space-3, 12px);
-  border-radius: var(--dsu-radius, 12px);
-  border: 1px solid var(--dsw-alias-border-l2);
-  background: color-mix(in srgb, var(--dsw-alias-bg-base) 78%, transparent);
+  border-radius: 18px;
 }
 
 .row {
@@ -144,6 +142,22 @@
    width slot as before and takes the liquid-glass palette through the local
    --select-* variables: one declaration per state, and the material switch is
    a single gated block at the end. */
+/* The trigger is a filled pill with a menu right below it: a 2px accent ring
+   2px OUTSIDE the pill (plus the focus glow) painted a blue halo into the
+   menu's top edge. Keep the keyboard ring inside the pill and drop the glow. */
+.select:focus-visible {
+  outline-offset: -2px !important;
+  box-shadow: var(--select-shadow, none) !important;
+}
+
+/* While its list is open the pill is the thing the menu is anchored to, and a
+   bright accent frame right above the card reads as the page piercing it. The
+   open menu is the focus indicator at that point, so the ring comes back the
+   moment the list closes. */
+.select[aria-expanded='true']:focus-visible {
+  outline: none;
+}
+
 .select {
   box-sizing: border-box;
   width: 100%;
@@ -332,16 +346,6 @@ body[data-ds-dark-theme] .range::-moz-range-thumb {
   text-align: right;
   font-size: 12px;
   color: var(--dsw-alias-label-secondary);
-}
-
-.check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.checkbox {
-  accent-color: var(--dsw-alias-brand-primary);
 }
 
 .footer {

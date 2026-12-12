@@ -5,17 +5,18 @@
  * these.
  */
 
-import { useState } from 'react'
 import type { InjectFace, PropsLocale, PropsRuntime, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type { SettingsScope } from '@deepseek-ai/dsh-client-runtime/client'
-import { IconChevronDownOutlineRegular, Menu } from '@deepseek-ai/dsh-client-ui-primitives'
 import {
   DEFAULT_MOTION_STYLE, DEFAULT_NEW_CHAT_MOTION_STYLE, DEFAULT_SIDEBAR_MOTION_STYLE,
   MOTION_PRESETS, isMotionStyle, isNewChatMotionStyle, isSidebarMotionStyle,
-  type MotionPresetConfig, type MotionPresetId,
+  type MotionPresetConfig, type MotionPresetId, type SwitchStyle,
   type MotionStyle, type NewChatMotionStyle, type SidebarMotionStyle, type UiCustomSection,
 } from '../../shared.ts'
 import type { MotionKey } from './motion-locales.ts'
+import { DshDropdown } from '../controls/Dropdown.tsx'
+import { DshSwitch } from '../controls/Switch.tsx'
+import { GlassButton } from '../controls/glass/GlassPrimitives.tsx'
 import css from './MotionSection.module.css'
 
 /** Registration-side preference face. */
@@ -40,6 +41,8 @@ export interface MotionSectionInjected {
   setNewChatMotionStyle: (style: NewChatMotionStyle) => void
   /** Toggle the settings-shell motion (dialog expansion, nav highlight, page switch). */
   setSettingsMotionEnabled: (enabled: boolean) => void
+  /** Change the appearance every settings-page switch uses. */
+  setSwitchStyle: (style: SwitchStyle) => void
   /** Apply one curated motion preset (every toggle + every style at once). */
   applyMotionPreset: (preset: MotionPresetId) => void
 }
@@ -118,13 +121,7 @@ export function MotionSection({
   const sidebarStyle = isSidebarMotionStyle(scope?.value?.sidebarMotionStyle)
     ? scope.value.sidebarMotionStyle
     : DEFAULT_SIDEBAR_MOTION_STYLE
-  const [open, setOpen] = useState(false)
-  const [sidebarOpen, setSidebarOpen] = useState(false)
-  const [newChatOpen, setNewChatOpen] = useState(false)
   const translator = t
-  const selectedLabel = (STYLE_OPTIONS.find(option => option.id === style) ?? STYLE_OPTIONS[0]!).label
-  const sidebarSelectedLabel = (SIDEBAR_OPTIONS.find(option => option.id === sidebarStyle) ?? SIDEBAR_OPTIONS[0]!).label
-  const newChatSelectedLabel = (NEW_CHAT_OPTIONS.find(option => option.id === newChatStyle) ?? NEW_CHAT_OPTIONS[0]!).label
   return (
     <div className={css.section}>
       <h2 className={css.heading}>{translator('title')}</h2>
@@ -139,16 +136,16 @@ export function MotionSection({
             const meta = PRESET_META[preset.id]
             if (meta === undefined) return null
             return (
-              <button
+              <GlassButton
                 key={preset.id}
-                type="button"
-                className={`${css.preset} ${matchesPreset(scope?.value, preset.config) ? css.presetActive : ''}`}
+                size="sm"
+                variant={matchesPreset(scope?.value, preset.config) ? 'primary' : 'quiet'}
                 aria-pressed={matchesPreset(scope?.value, preset.config)}
                 title={translator(meta.desc)}
                 onClick={() => applyMotionPreset(preset.id)}
               >
                 {translator(meta.label)}
-              </button>
+              </GlassButton>
             )
           })}
         </div>
@@ -158,46 +155,26 @@ export function MotionSection({
           <div className={css.title}>{translator('toggleTitle')}</div>
           <div className={css.desc}>{translator('toggleDesc')}</div>
         </div>
-        <label className={css.switch}>
-          <input
-            type="checkbox"
-            className={css.checkbox}
-            aria-label={translator('toggleTitle')}
-            checked={enabled}
-            onChange={(event) => setMotionEnabled(event.target.checked)}
-          />
-        </label>
+        <DshSwitch
+          checked={enabled}
+          onChange={setMotionEnabled}
+          label={translator('toggleTitle')}
+        />
       </div>
       <div className={`${css.row} ${enabled ? '' : css.rowDisabled}`}>
         <div className={css.rowText}>
           <div className={css.title}>{translator('styleTitle')}</div>
           <div className={css.desc}>{translator('styleDesc')}</div>
         </div>
-        <Menu
-          open={open}
-          onClose={() => { setOpen(false) }}
-          items={STYLE_OPTIONS.map(option => ({ id: option.id, label: translator(option.label) }))}
-          selectedId={style}
-          onSelect={(id) => {
-            setOpen(false)
+        <DshDropdown
+          label={translator('styleTitle')}
+          value={style}
+          options={STYLE_OPTIONS.map(option => ({ id: option.id, label: translator(option.label) }))}
+          disabled={!enabled}
+          onChange={(id) => {
             // Guard the Menu's free-form id before it lands in the settings doc.
             if (isMotionStyle(id)) setMotionStyle(id)
           }}
-          align="end"
-          portal
-          anchor={(
-            <button
-              type="button"
-              className={css.selector}
-              disabled={!enabled}
-              aria-haspopup="menu"
-              aria-expanded={open}
-              onClick={() => { setOpen(value => !value) }}
-            >
-              {translator(selectedLabel)}
-              <IconChevronDownOutlineRegular className={css.chevron} />
-            </button>
-          )}
         />
       </div>
       <div className={`${css.row} ${css.rowDivider}`}>
@@ -205,46 +182,26 @@ export function MotionSection({
           <div className={css.title}>{translator('sidebarToggleTitle')}</div>
           <div className={css.desc}>{translator('sidebarToggleDesc')}</div>
         </div>
-        <label className={css.switch}>
-          <input
-            type="checkbox"
-            className={css.checkbox}
-            aria-label={translator('sidebarToggleTitle')}
-            checked={sidebarEnabled}
-            onChange={(event) => setSidebarMotionEnabled(event.target.checked)}
-          />
-        </label>
+        <DshSwitch
+          checked={sidebarEnabled}
+          onChange={setSidebarMotionEnabled}
+          label={translator('sidebarToggleTitle')}
+        />
       </div>
       <div className={`${css.row} ${sidebarEnabled ? '' : css.rowDisabled}`}>
         <div className={css.rowText}>
           <div className={css.title}>{translator('sidebarStyleTitle')}</div>
           <div className={css.desc}>{translator('sidebarStyleDesc')}</div>
         </div>
-        <Menu
-          open={sidebarOpen}
-          onClose={() => { setSidebarOpen(false) }}
-          items={SIDEBAR_OPTIONS.map(option => ({ id: option.id, label: translator(option.label) }))}
-          selectedId={sidebarStyle}
-          onSelect={(id) => {
-            setSidebarOpen(false)
+        <DshDropdown
+          label={translator('sidebarStyleTitle')}
+          value={sidebarStyle}
+          options={SIDEBAR_OPTIONS.map(option => ({ id: option.id, label: translator(option.label) }))}
+          disabled={!sidebarEnabled}
+          onChange={(id) => {
             // Guard the Menu's free-form id before it lands in the settings doc.
             if (isSidebarMotionStyle(id)) setSidebarMotionStyle(id)
           }}
-          align="end"
-          portal
-          anchor={(
-            <button
-              type="button"
-              className={css.selector}
-              disabled={!sidebarEnabled}
-              aria-haspopup="menu"
-              aria-expanded={sidebarOpen}
-              onClick={() => { setSidebarOpen(value => !value) }}
-            >
-              {translator(sidebarSelectedLabel)}
-              <IconChevronDownOutlineRegular className={css.chevron} />
-            </button>
-          )}
         />
       </div>
       <div className={`${css.row} ${css.rowDivider}`}>
@@ -252,61 +209,37 @@ export function MotionSection({
           <div className={css.title}>{translator('selectionToggleTitle')}</div>
           <div className={css.desc}>{translator('selectionToggleDesc')}</div>
         </div>
-        <label className={css.switch}>
-          <input
-            type="checkbox"
-            className={css.checkbox}
-            aria-label={translator('selectionToggleTitle')}
-            checked={selectionEnabled}
-            onChange={(event) => setSelectionMotionEnabled(event.target.checked)}
-          />
-        </label>
+        <DshSwitch
+          checked={selectionEnabled}
+          onChange={setSelectionMotionEnabled}
+          label={translator('selectionToggleTitle')}
+        />
       </div>
       <div className={`${css.row} ${css.rowDivider}`}>
         <div className={css.rowText}>
           <div className={css.title}>{translator('newChatToggleTitle')}</div>
           <div className={css.desc}>{translator('newChatToggleDesc')}</div>
         </div>
-        <label className={css.switch}>
-          <input
-            type="checkbox"
-            className={css.checkbox}
-            aria-label={translator('newChatToggleTitle')}
-            checked={newChatEnabled}
-            onChange={(event) => setNewChatMotionEnabled(event.target.checked)}
-          />
-        </label>
+        <DshSwitch
+          checked={newChatEnabled}
+          onChange={setNewChatMotionEnabled}
+          label={translator('newChatToggleTitle')}
+        />
       </div>
       <div className={`${css.row} ${newChatEnabled ? '' : css.rowDisabled}`}>
         <div className={css.rowText}>
           <div className={css.title}>{translator('newChatStyleTitle')}</div>
           <div className={css.desc}>{translator('newChatStyleDesc')}</div>
         </div>
-        <Menu
-          open={newChatOpen}
-          onClose={() => { setNewChatOpen(false) }}
-          items={NEW_CHAT_OPTIONS.map(option => ({ id: option.id, label: translator(option.label) }))}
-          selectedId={newChatStyle}
-          onSelect={(id) => {
-            setNewChatOpen(false)
+        <DshDropdown
+          label={translator('newChatStyleTitle')}
+          value={newChatStyle}
+          options={NEW_CHAT_OPTIONS.map(option => ({ id: option.id, label: translator(option.label) }))}
+          disabled={!newChatEnabled}
+          onChange={(id) => {
             // Guard the Menu's free-form id before it lands in the settings doc.
             if (isNewChatMotionStyle(id)) setNewChatMotionStyle(id)
           }}
-          align="end"
-          portal
-          anchor={(
-            <button
-              type="button"
-              className={css.selector}
-              disabled={!newChatEnabled}
-              aria-haspopup="menu"
-              aria-expanded={newChatOpen}
-              onClick={() => { setNewChatOpen(value => !value) }}
-            >
-              {translator(newChatSelectedLabel)}
-              <IconChevronDownOutlineRegular className={css.chevron} />
-            </button>
-          )}
         />
       </div>
       <div className={`${css.row} ${css.rowDivider}`}>
@@ -314,15 +247,11 @@ export function MotionSection({
           <div className={css.title}>{translator('settingsToggleTitle')}</div>
           <div className={css.desc}>{translator('settingsToggleDesc')}</div>
         </div>
-        <label className={css.switch}>
-          <input
-            type="checkbox"
-            className={css.checkbox}
-            aria-label={translator('settingsToggleTitle')}
-            checked={settingsEnabled}
-            onChange={(event) => setSettingsMotionEnabled(event.target.checked)}
-          />
-        </label>
+        <DshSwitch
+          checked={settingsEnabled}
+          onChange={setSettingsMotionEnabled}
+          label={translator('settingsToggleTitle')}
+        />
       </div>
     </div>
   )

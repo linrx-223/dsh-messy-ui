@@ -63,19 +63,6 @@
   flex: none;
 }
 
-.switch {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-}
-
-.checkbox {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--dsw-alias-brand-primary);
-  cursor: pointer;
-}
-
 /* Loading skeleton (shared tri-state). */
 .skeleton {
   display: flex;
