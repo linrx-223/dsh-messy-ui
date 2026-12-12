@@ -65,7 +65,7 @@ Dsh-messy-ui 是一个纯前端插件，它为用户提供了浮动历史记录�
 
 **预览**—— 主题定制支持小窗预览。
 
-<img src="https://cdn.jsdelivr.net/gh/linrx-223/dsh-messy-ui@main/assets/preview-mini.png?v=1.30" width="720" alt="小窗预览">
+<img src="https://cdn.jsdelivr.net/gh/linrx-223/dsh-messy-ui@df72164aadce70ded3a79987ec76d699597266c0/assets/preview-mini.png" width="720" alt="小窗预览">
 
 也支持全屏预览，按 F2 即可退出。
 
@@ -392,7 +392,7 @@ live, no restart).
 
 **Preview** — the theme supports a mini-window preview.
 
-<img src="https://cdn.jsdelivr.net/gh/linrx-223/dsh-messy-ui@main/assets/preview-mini.png?v=1.30" width="720" alt="Mini preview">
+<img src="https://cdn.jsdelivr.net/gh/linrx-223/dsh-messy-ui@df72164aadce70ded3a79987ec76d699597266c0/assets/preview-mini.png" width="720" alt="Mini preview">
 
 Fullscreen preview is also supported — press F2 to exit.
 
