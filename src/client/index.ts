@@ -82,6 +82,7 @@ import { createSettingsScope, type SettingsRemote } from './settings-scope.ts'
 import { LG_FIELDS, LG_PRESETS, type LiquidGlassConfig } from './liquid-glass/fields.ts'
 import { flashLiquidPresetTransition, previewLiquidGlass } from './liquid-glass/liquid-glass.ts'
 import './custom.module.css'
+import './global-ui.module.css'
 
 export type { CustomThemeConfig } from './config.ts'
 export type { ThemePreset } from './presets.ts'

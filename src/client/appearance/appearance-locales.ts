@@ -5,7 +5,7 @@ export const APPEARANCE_NS = 'ui-custom.appearance'
 
 /** All appearance copy keys. */
 export type AppearanceKey =
-  | 'nav' | 'title' | 'intro' | 'save' | 'saving' | 'reset' | 'dirty' | 'unavailable' | 'unavailableHint'
+  | 'nav' | 'title' | 'intro' | 'save' | 'saving' | 'reset' | 'dirty' | 'unavailable' | 'unavailableHint' | 'clearInput'
   | 'preview' | 'previewing' | 'cancelPreview'
   | 'wallpaper' | 'wallpaperHint' | 'glass.off' | 'glass.light' | 'glass.frosted' | 'glass.mica'
   | 'accent' | 'accentPalette' | 'accentPaletteHint' | 'autoAccent'
@@ -15,6 +15,7 @@ export type AppearanceKey =
   | 'wallpaperTone' | 'tone.inherit' | 'tone.soft' | 'tone.dim' | 'tone.bright'
   | 'darkAccent' | 'darkAccentHint' | 'darkAccentPlaceholder' | 'focusGlow'
   | 'presetTitle' | 'presetHint' | 'myPresetName' | 'saveMyPreset' | 'removeMyPreset'
+  | 'searchPresets' | 'noPresetMatch'
   | 'activePreset' | 'previewBadge' | 'writeFailed' | 'loading'
   | 'preset.ink-teal.name' | 'preset.ink-teal.desc'
   | 'preset.ink-blue.name' | 'preset.ink-blue.desc'
@@ -69,6 +70,7 @@ export const zh: Record<AppearanceKey, string> = {
   save: '保存',
   saving: '保存中…',
   reset: '恢复默认',
+  clearInput: '清空',
   dirty: '有未保存的修改',
   unavailable: '外观设置当前不可用',
   unavailableHint: '连接处于内存模式或该命名空间未对浏览器暴露。',
@@ -115,6 +117,8 @@ export const zh: Record<AppearanceKey, string> = {
   myPresetName: '给这个外观起个名字，存为我的预设',
   saveMyPreset: '另存为我的预设',
   removeMyPreset: '删除该预设',
+  searchPresets: '搜索预设（名称或描述）',
+  noPresetMatch: '没有匹配的预设，换个关键词试试。',
   activePreset: '当前',
   previewBadge: '预览',
   writeFailed: '保存失败：设置未写入，已还原本次修改。',
@@ -219,6 +223,7 @@ export const en: Record<AppearanceKey, string> = {
   save: 'Save',
   saving: 'Saving…',
   reset: 'Reset to defaults',
+  clearInput: 'Clear',
   dirty: 'Unsaved changes',
   unavailable: 'Appearance settings are unavailable',
   unavailableHint: 'The connection is in memory mode, or the namespace is not exposed to the browser.',
@@ -265,6 +270,8 @@ export const en: Record<AppearanceKey, string> = {
   myPresetName: 'Name this look and save it as my preset',
   saveMyPreset: 'Save as my preset',
   removeMyPreset: 'Remove this preset',
+  searchPresets: 'Search presets (name or description)',
+  noPresetMatch: 'No preset matches — try another keyword.',
   activePreset: 'Current',
   previewBadge: 'Preview',
   writeFailed: 'Save failed: the settings were not written; this change was reverted.',

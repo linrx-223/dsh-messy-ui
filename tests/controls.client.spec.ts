@@ -15,6 +15,7 @@ const switchTsx = read('src/client/controls/Switch.tsx')
 const glassSwitchTsx = read('src/client/controls/glass/GlassSwitch.tsx')
 const glassControlsCss = read('src/client/controls/glass/GlassControls.module.css')
 const dropdownTsx = read('src/client/controls/Dropdown.tsx')
+const glassPrimitivesTsx = read('src/client/controls/glass/GlassPrimitives.tsx')
 const actionMenuTsx = read('src/client/controls/ActionMenu.tsx')
 const motionTsx = read('src/client/motion/MotionSection.tsx')
 const schemaTs = read('src/index.ts')
@@ -60,16 +61,20 @@ describe('switch appearance contract', () => {
 })
 
 describe('dropdown + action menu contract', () => {
-  it('exposes a labelled trigger and a host menu', () => {
-    expect(dropdownTsx).toContain('aria-haspopup="menu"')
-    expect(dropdownTsx).toContain('aria-expanded={open}')
-    expect(dropdownTsx).toContain('selectedId={multiple ? undefined : value}')
-    expect(dropdownTsx).toContain('onToggle?.(next)')
+  it('exposes a labelled trigger and a glass option list', () => {
+    // The trigger itself is the shared reference-glass select pill.
+    expect(glassPrimitivesTsx).toContain('aria-haspopup="menu"')
+    expect(glassPrimitivesTsx).toContain('aria-expanded={open}')
+    // GlassSelect expands its own portaled glass list (the site's GlassSelect).
+    expect(glassPrimitivesTsx).toContain('role="listbox"')
+    expect(glassPrimitivesTsx).toContain('createPortal')
+    expect(dropdownTsx).toContain('<GlassSelect')
+    expect(dropdownTsx).toContain('onToggle={onToggle}')
   })
 
   it('renders checkboxes for the multi-select variant', () => {
-    expect(dropdownTsx).toContain('function CheckBox')
-    expect(dropdownTsx).toContain('className={on ? `${css.box} ${css.boxOn}` : css.box}')
+    expect(glassPrimitivesTsx).toContain('selectPanelBoxOn')
+    expect(glassPrimitivesTsx).toContain('aria-multiselectable')
   })
 
   it('renders description rows in the action menu', () => {

@@ -12,7 +12,11 @@
 export declare const LG_FLAG = "data-dsu-lg";
 /** Every surface that can take the material. `lens` marks the surfaces that
  * also get real edge refraction (they are static, so the per-element filter
- * cost is bounded); the others only get the layered CSS material. */
+ * cost is bounded); the others only get the layered CSS material. `layer`
+ * paints the material on a z-index:-1 ::before layer instead of the element
+ * itself — a `backdrop-filter` on the element becomes the containing block for
+ * its `position: fixed` descendants (the sidebar's collapse toggle rides on
+ * that and must stay viewport-fixed). */
 export declare const LG_SURFACES: readonly [{
     readonly key: "dialog";
     readonly field: "liquidGlassSurfaceDialog";
@@ -25,7 +29,7 @@ export declare const LG_SURFACES: readonly [{
     readonly field: "liquidGlassSurfaceMenu";
     readonly sel: readonly ["[role=menu]"];
     readonly pseudo: true;
-    readonly lens: true;
+    readonly lens: false;
     readonly defaultOn: true;
 }, {
     readonly key: "composer";
@@ -41,6 +45,7 @@ export declare const LG_SURFACES: readonly [{
     readonly pseudo: false;
     readonly lens: true;
     readonly defaultOn: false;
+    readonly layer: true;
 }, {
     readonly key: "header";
     readonly field: "liquidGlassSurfaceHeader";

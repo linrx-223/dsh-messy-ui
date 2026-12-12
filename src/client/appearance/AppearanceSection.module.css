@@ -212,6 +212,13 @@
   min-width: 0;
 }
 
+/* The shared glass select trigger fills the appearance row's control column
+   (the component itself keeps its marketplace-sized max width). */
+.selectWide {
+  width: 100%;
+  max-width: none;
+}
+
 /* Liquid glass: the trigger takes the same palette as the card it opens —
    fill tint, specular rim and the top highlight — so a closed dropdown
    already reads as glass before its menu comes down. No backdrop-filter
@@ -413,6 +420,11 @@ body[data-ds-dark-theme] .range::-moz-range-thumb {
   line-height: 22px;
   font-weight: 600;
   color: var(--dsw-alias-label-primary);
+}
+
+.presetSearch {
+  max-width: 320px;
+  margin: 4px 0 2px;
 }
 
 .presetGrid {

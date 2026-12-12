@@ -6,7 +6,7 @@
  */
 import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots';
 import type { SettingsScope } from '@deepseek-ai/dsh-client-runtime/client';
-import { type MotionPresetId, type MotionStyle, type NewChatMotionStyle, type SidebarMotionStyle, type UiCustomSection } from '../../shared.ts';
+import { type MotionPresetId, type SwitchStyle, type MotionStyle, type NewChatMotionStyle, type SidebarMotionStyle, type UiCustomSection } from '../../shared.ts';
 /** Registration-side preference face. */
 export interface MotionSectionInjected {
     hooks: {
@@ -29,16 +29,10 @@ export interface MotionSectionInjected {
     setNewChatMotionStyle: (style: NewChatMotionStyle) => void;
     /** Toggle the settings-shell motion (dialog expansion, nav highlight, page switch). */
     setSettingsMotionEnabled: (enabled: boolean) => void;
+    /** Change the appearance every settings-page switch uses. */
+    setSwitchStyle: (style: SwitchStyle) => void;
     /** Apply one curated motion preset (every toggle + every style at once). */
     applyMotionPreset: (preset: MotionPresetId) => void;
-    /** Persist one liquid-glass material field. */
-    setLiquid: (field: string, value: boolean | number) => Promise<unknown> | void;
-    /** Preview one liquid-glass material field without persisting it. */
-    previewLiquid: (field: string, value: boolean | number) => void;
-    /** Reset every liquid-glass material field to its default. */
-    resetLiquid: () => Promise<unknown> | void;
-    /** Apply one liquid-glass material preset bundle. */
-    applyLiquidPreset: (presetId: string) => Promise<unknown> | void;
 }
 /** Full Settings-section props. */
 export type MotionSectionProps = PropsRuntime<'settings.section'> & PropsLocale<'ui-custom.motion'> & InjectFace<MotionSectionInjected>;
@@ -46,5 +40,5 @@ export type MotionSectionProps = PropsRuntime<'settings.section'> & PropsLocale<
  * Render the motion settings section content.
  * @param props - composed Settings slot props.
  */
-export declare function MotionSection({ useMotion, setMotionEnabled, setMotionStyle, setSidebarMotionEnabled, setSidebarMotionStyle, setSelectionMotionEnabled, setNewChatMotionEnabled, setNewChatMotionStyle, setSettingsMotionEnabled, applyMotionPreset, setLiquid, previewLiquid, resetLiquid, applyLiquidPreset, t, }: MotionSectionProps): import("react").JSX.Element;
+export declare function MotionSection({ useMotion, setMotionEnabled, setMotionStyle, setSidebarMotionEnabled, setSidebarMotionStyle, setSelectionMotionEnabled, setNewChatMotionEnabled, setNewChatMotionStyle, setSettingsMotionEnabled, applyMotionPreset, t, }: MotionSectionProps): import("react").JSX.Element;
 //# sourceMappingURL=MotionSection.d.ts.map

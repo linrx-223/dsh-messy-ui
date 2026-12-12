@@ -8,5 +8,5 @@ export type AppearanceSectionProps = PropsRuntime<'settings.section'> & PropsLoc
  * @param props - composed slot props + injected controller face.
  * @returns the section element tree.
  */
-export declare function AppearanceSection({ t, useAppearance, setField, applyFontPreset, randomInspiration, resetGroup, preview, applyPreset, saveMyPreset, removeMyPreset, applyMyPreset, cancelPreview, save, resetAll, renderSlot, close, }: AppearanceSectionProps): import("react").JSX.Element;
+export declare function AppearanceSection({ t, useAppearance, setField, applyFontPreset, randomInspiration, resetGroup, preview, applyPreset, saveMyPreset, removeMyPreset, applyMyPreset, cancelPreview, save, resetAll, renderSlot, close, setLiquid, previewLiquid, resetLiquid, applyLiquidPreset, }: AppearanceSectionProps): import("react").JSX.Element;
 //# sourceMappingURL=AppearanceSection.d.ts.map

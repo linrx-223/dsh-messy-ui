@@ -179,6 +179,27 @@ export declare const DEFAULT_SIDEBAR_MOTION_STYLE: SidebarMotionStyle;
 /** Guard for a SidebarMotionStyle value (unknown ids fall back to the default). */
 export declare const isSidebarMotionStyle: (value: unknown) => value is SidebarMotionStyle;
 /**
+ * Settings-page switch appearances: `standard` (the host's own 36×20 switch,
+ * with the ink-drop animation), `rocker` (a wall switch tilts in perspective)
+ * and `bloom` (six petals unfold around the hub). All three keep the checkbox
+ * semantics: a button with role="switch" and aria-checked.
+ */
+export declare const SWITCH_STYLES: readonly ["standard", "rocker", "bloom"];
+/** One switch appearance id (see {@link SWITCH_STYLES}). */
+export type SwitchStyle = typeof SWITCH_STYLES[number];
+/** Shipped switch appearance (the host-standard switch). */
+export declare const DEFAULT_SWITCH_STYLE: SwitchStyle;
+/**
+ * Legacy ids from the first port: the ink switch was renamed to `standard`
+ * (same ink-drop animation, host-standard geometry). Reading an old value
+ * falls back to `standard` instead of clearing the user's choice.
+ */
+export declare const SWITCH_STYLE_ALIASES: Readonly<Record<string, SwitchStyle>>;
+/** Guard for a current SwitchStyle value (legacy ids are not accepted). */
+export declare const isSwitchStyle: (value: unknown) => value is SwitchStyle;
+/** Normalize a stored switch style, mapping the legacy `ink` id to `standard`. */
+export declare const normalizeSwitchStyle: (value: unknown) => SwitchStyle;
+/**
  * One curated motion combo: a single click applies the whole configuration
  * (every toggle + every style), so a user who wants motion without tuning each
  * option can adopt a preset as-is. Presets are pure configuration bundles —
@@ -274,5 +295,11 @@ export interface UiCustomSection extends ThemeSection, ShortcutsSection, History
     discoverSort?: 'stars' | 'date';
     /** How many discovered entries to show (1–100, default 30). */
     discoverLimit?: number;
+    /**
+     * Which appearance every settings-page switch uses (ink / rocker / bloom,
+     * see SWITCH_STYLES). Defaults to the ink switch; the 动效 section's style
+     * row changes it and the whole page re-renders live.
+     */
+    switchStyle?: SwitchStyle;
 }
 //# sourceMappingURL=shared.d.ts.map

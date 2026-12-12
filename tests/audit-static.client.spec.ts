@@ -273,3 +273,27 @@ describe('G5 / G9 / G10 / G14 / G7 — material CSS/JS wiring', () => {
     expect(liquidGlassTs).toMatch(/new MutationObserver\(\(\) => \{[\s\S]{0,240}requestAnimationFrame\(\(\) => \{[\s\S]{0,120}sweepNewLensNodes\(\)/)
   })
 })
+
+describe('U1 / U2 / U3 — global UI layer contract', () => {
+  const globalCss = read('src/client/global-ui.module.css')
+  const clientIndex = read('src/client/index.ts')
+
+  it('ships through the client entry next to the theme sheet', () => {
+    expect(clientIndex).toContain("import './custom.module.css'")
+    expect(clientIndex).toContain("import './global-ui.module.css'")
+  })
+
+  it('stays behind the theme gate and never uses bare class selectors', () => {
+    expect(globalCss).toContain("html[data-dsu-active='1']")
+    // CSS Modules 会哈希裸类名：全局层只能靠属性选择器命中宿主类名。
+    expect(globalCss).not.toMatch(/^\s*\.[a-zA-Z]/m)
+  })
+
+  it('drives every surface from the shared tokens', () => {
+    for (const token of ['--dsu-ui-rim', '--dsu-ui-fill-1', '--dsu-ui-fill-2', '--dsu-ui-accent', '--dsu-ui-ease']) {
+      expect(globalCss).toContain(token)
+    }
+    // 阴影不能用 light-dark()（它只返回颜色），必须按明暗两套赋值。
+    expect(globalCss).not.toMatch(/--dsu-ui-shadow:\s*light-dark\(/)
+  })
+})

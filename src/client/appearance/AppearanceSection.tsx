@@ -15,7 +15,7 @@ import { AppearanceSelect } from './AppearanceSelect.tsx'
 import { LiquidGlassPanel } from './LiquidGlassPanel.tsx'
 import { DshSwitch } from '../controls/Switch.tsx'
 import { GlassSlider } from '../controls/glass/GlassSlider.tsx'
-import { GlassButton, GlassBadge, GlassCard, GlassInput } from '../controls/glass/GlassPrimitives.tsx'
+import { GlassButton, GlassBadge, GlassCard, GlassInput, GlassSearch } from '../controls/glass/GlassPrimitives.tsx'
 import css from './AppearanceSection.module.css'
 
 /** Props the renderer binds for the section. */
@@ -190,6 +190,7 @@ export function AppearanceSection({
   const translator = t
   const draft = state.draft
   const [presetName, setPresetName] = useState('')
+  const [presetQuery, setPresetQuery] = useState('')
   const num = (field: ThemeField, fallback: number): number =>
     typeof draft[field] === 'number' ? draft[field] as number : fallback
   const str = (field: ThemeField, fallback: string): string =>
@@ -243,6 +244,16 @@ export function AppearanceSection({
     })),
     [state.shown],
   )
+
+  // Preset gallery search: filter shipped + personal presets by name/desc.
+  const presetMatches = useMemo(() => {
+    const query = presetQuery.trim().toLowerCase()
+    if (query === '') return { shipped: PRESETS, mine: state.myPresets }
+    return {
+      shipped: PRESETS.filter(preset => `${translator(preset.nameKey)} ${translator(preset.descriptionKey)}`.toLowerCase().includes(query)),
+      mine: state.myPresets.filter(preset => preset.name.toLowerCase().includes(query)),
+    }
+  }, [presetQuery, state.myPresets, translator])
 
   // Which font pairing the staged stacks currently match ('' = none).
   const fontPresetId = FONT_PRESETS.find(
@@ -325,8 +336,20 @@ export function AppearanceSection({
       <GlassCard className={css.card}>
         <h3 className={css.cardTitle}>{translator('presetTitle')}</h3>
         <p className={css.hint}>{translator('presetHint')}</p>
+        <div className={css.presetSearch}>
+          <GlassSearch
+            value={presetQuery}
+            placeholder={translator('searchPresets')}
+            clearLabel={translator('clearInput')}
+            aria-label={translator('searchPresets')}
+            onChange={(event) => setPresetQuery(event.target.value)}
+          />
+        </div>
+        {presetMatches.shipped.length === 0 && presetMatches.mine.length === 0 ? (
+          <p className={css.hint}>{translator('noPresetMatch')}</p>
+        ) : null}
         <div className={css.presetGrid}>
-          {PRESETS.map((preset) => {
+          {presetMatches.shipped.map((preset) => {
             const active = state.activePreset?.kind === 'shipped' && state.activePreset.id === preset.id
             return (
               <PresetCard
@@ -353,6 +376,8 @@ export function AppearanceSection({
             value={presetName}
             placeholder={translator('myPresetName')}
             disabled={!editable}
+            clearable
+            clearLabel={translator('clearInput')}
             onChange={(event) => setPresetName(event.target.value)}
             onKeyDown={(event) => { if (event.key === 'Enter') handleSaveMyPreset() }}
           />
@@ -365,9 +390,9 @@ export function AppearanceSection({
             {translator('saveMyPreset')}
           </GlassButton>
         </div>
-        {state.myPresets.length > 0 && (
+        {presetMatches.mine.length > 0 && (
           <div className={css.presetGrid}>
-            {state.myPresets.map((preset) => {
+            {presetMatches.mine.map((preset) => {
               const active = state.activePreset?.kind === 'my' && state.activePreset.id === preset.id
               return (
                 <PresetCard
@@ -398,6 +423,8 @@ export function AppearanceSection({
             type="text"
             value={str('wallpaper', '')}
             disabled={!editable}
+            clearable
+            clearLabel={translator('clearInput')}
             onChange={(event) => setField('wallpaper', event.target.value)}
           />
           <p className={css.hint}>{translator('wallpaperHint')}</p>
@@ -410,6 +437,8 @@ export function AppearanceSection({
             type="text"
             value={str('gradient', '')}
             disabled={!editable}
+            clearable
+            clearLabel={translator('clearInput')}
             onChange={(event) => setField('gradient', event.target.value)}
           />
           <p className={css.hint}>{translator('gradientHint')}</p>
@@ -436,6 +465,7 @@ export function AppearanceSection({
           <label className={css.label} htmlFor="appearance-wallpaperTone">{translator('wallpaperTone')}</label>
           <AppearanceSelect
             id="appearance-wallpaperTone"
+            label={translator('wallpaperTone')}
             value={str('wallpaperTone', 'inherit')}
             disabled={!editable}
             options={toneOptionRows}
@@ -461,6 +491,8 @@ export function AppearanceSection({
               type="text"
               value={accent}
               disabled={!editable}
+              clearable
+              clearLabel={translator('clearInput')}
               onChange={(event) => setField('accent', event.target.value)}
             />
           </span>
@@ -511,6 +543,8 @@ export function AppearanceSection({
               value={str('darkAccent', '')}
               placeholder={translator('darkAccentPlaceholder')}
               disabled={!editable}
+              clearable
+              clearLabel={translator('clearInput')}
               onChange={(event) => setField('darkAccent', event.target.value)}
             />
           </span>
@@ -546,6 +580,7 @@ export function AppearanceSection({
           <label className={css.label} htmlFor="appearance-fontPreset">{translator('fontPreset')}</label>
           <AppearanceSelect
             id="appearance-fontPreset"
+            label={translator('fontPreset')}
             value={fontPresetId}
             disabled={!editable}
             options={fontOptionRows}
@@ -561,6 +596,8 @@ export function AppearanceSection({
             type="text"
             value={str('fontFamily', '')}
             disabled={!editable}
+            clearable
+            clearLabel={translator('clearInput')}
             onChange={(event) => setField('fontFamily', event.target.value)}
           />
         </div>
@@ -572,6 +609,8 @@ export function AppearanceSection({
             type="text"
             value={str('codeFontFamily', '')}
             disabled={!editable}
+            clearable
+            clearLabel={translator('clearInput')}
             onChange={(event) => setField('codeFontFamily', event.target.value)}
           />
         </div>

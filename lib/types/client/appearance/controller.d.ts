@@ -58,6 +58,12 @@ export interface AppearanceSettingsState {
     myPresets: readonly MyPreset[];
     /** The preset (shipped or user) the theme on screen currently matches, framed in the gallery (null = none). */
     activePreset: ActivePreset | null;
+    /**
+     * The scope's resolved section as-is (theme fields AND the liquid-glass
+     * material). The material block renders from this — the draft/values above
+     * hold theme fields only.
+     */
+    section: ThemeSection | undefined;
 }
 /** The settings-section registration face. */
 export interface AppearanceInjected {
@@ -85,6 +91,14 @@ export interface AppearanceInjected {
     cancelPreview(): void;
     save(): void;
     resetAll(): void;
+    /** Persist one liquid-glass material field (material block of this page). */
+    setLiquid(field: string, value: boolean | number): Promise<unknown> | void;
+    /** Preview one liquid-glass material field without persisting it. */
+    previewLiquid(field: string, value: boolean | number): void;
+    /** Reset every liquid-glass material field to its default. */
+    resetLiquid(): Promise<unknown> | void;
+    /** Apply one liquid-glass material preset bundle. */
+    applyLiquidPreset(presetId: string): Promise<unknown> | void;
 }
 /** Bridges the ui-custom settings scope onto the appearance form. */
 export declare class AppearanceSettingsController {
