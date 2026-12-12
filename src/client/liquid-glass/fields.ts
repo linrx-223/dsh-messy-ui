@@ -14,12 +14,16 @@ export const LG_FLAG = 'data-dsu-lg'
 
 /** Every surface that can take the material. `lens` marks the surfaces that
  * also get real edge refraction (they are static, so the per-element filter
- * cost is bounded); the others only get the layered CSS material. */
+ * cost is bounded); the others only get the layered CSS material. `layer`
+ * paints the material on a z-index:-1 ::before layer instead of the element
+ * itself — a `backdrop-filter` on the element becomes the containing block for
+ * its `position: fixed` descendants (the sidebar's collapse toggle rides on
+ * that and must stay viewport-fixed). */
 export const LG_SURFACES = [
   { key: 'dialog', field: 'liquidGlassSurfaceDialog', sel: ['[role=dialog]'], pseudo: true, lens: true, defaultOn: true },
   { key: 'menu', field: 'liquidGlassSurfaceMenu', sel: ['[role=menu]'], pseudo: true, lens: true, defaultOn: true },
   { key: 'composer', field: 'liquidGlassSurfaceComposer', sel: ["[class*='_composerSeat'] [class*='_card']"], pseudo: true, lens: true, defaultOn: true },
-  { key: 'sidebar', field: 'liquidGlassSurfaceSidebar', sel: ["[class*='_sidebarCol']"], pseudo: false, lens: true, defaultOn: false },
+  { key: 'sidebar', field: 'liquidGlassSurfaceSidebar', sel: ["[class*='_sidebarCol']"], pseudo: false, lens: true, defaultOn: false, layer: true },
   { key: 'header', field: 'liquidGlassSurfaceHeader', sel: ["[class*='_centerCol'] header"], pseudo: false, lens: true, defaultOn: false },
   { key: 'code', field: 'liquidGlassSurfaceCode', sel: ["[class*='_fenceSeat'] [class*='_block']"], pseudo: false, lens: false, defaultOn: false },
 ] as const

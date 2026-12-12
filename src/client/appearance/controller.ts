@@ -21,6 +21,7 @@ import { randomInspirationConfig } from '../color.ts'
 import { previewBar } from '../preview-bar.ts'
 import type { ThemeSection } from '../../shared.ts'
 import { configFromThemeSection, type ThemeOverlay } from '../theme-section.ts'
+import { LG_FIELDS } from '../liquid-glass/fields.ts'
 
 /** The theme fields the form edits. */
 export type ThemeField =
@@ -107,6 +108,12 @@ export interface AppearanceSettingsState {
   myPresets: readonly MyPreset[]
   /** The preset (shipped or user) the theme on screen currently matches, framed in the gallery (null = none). */
   activePreset: ActivePreset | null
+  /**
+   * The scope's resolved section as-is (theme fields AND the liquid-glass
+   * material). The material block renders from this — the draft/values above
+   * hold theme fields only.
+   */
+  section: ThemeSection | undefined
 }
 
 /** The settings-section registration face. */
@@ -135,6 +142,14 @@ export interface AppearanceInjected {
   cancelPreview(): void
   save(): void
   resetAll(): void
+  /** Persist one liquid-glass material field (material block of this page). */
+  setLiquid(field: string, value: boolean | number): Promise<unknown> | void
+  /** Preview one liquid-glass material field without persisting it. */
+  previewLiquid(field: string, value: boolean | number): void
+  /** Reset every liquid-glass material field to its default. */
+  resetLiquid(): Promise<unknown> | void
+  /** Apply one liquid-glass material preset bundle. */
+  applyLiquidPreset(presetId: string): Promise<unknown> | void
 }
 
 /** Serialize a user preset record for the settings document. */
@@ -250,13 +265,21 @@ export class AppearanceSettingsController {
       status: 'loading', writable: false,
       values: this.values, draft: this.draft, draftConfig: this.draftConfig, shown: this.shown,
       dirty: false, saving: false, error: null, previewing: false, myPresets: [],
-      activePreset: null,
+      activePreset: null, section: this.savedSection,
     })
     this.sync()
   }
 
   private sync(): void {
     const snapshot = this.scope.getSnapshot()
+    // What the scope carried before this notification: only a THEME change
+    // invalidates a draft preview. The liquid-glass block (part of this page)
+    // writes material fields straight to the scope; those must leave the
+    // preview on screen instead of snapping back to the saved theme.
+    const previousSection = this.savedSection
+    const previousTheme = previousSection === undefined
+      ? undefined
+      : themeOf(configFromThemeSection(this.defaults, previousSection, this.overlay))
     this.savedSection = snapshot.value
     this.valuesConfig = configFromThemeSection(this.defaults, snapshot.value, this.overlay)
     this.values = themeOf(this.valuesConfig)
@@ -268,11 +291,47 @@ export class AppearanceSettingsController {
       // The draft is the saved theme again, whatever card it was loaded from before.
       this.source = null
     }
-    // Any external scope change re-applies the SAVED theme (index.ts
-    // applyTheme); a transient preview no longer represents the document.
-    this.previewing = false
-    this.shown = this.valuesConfig
-    previewBar.hide()
+    const themeChanged = previousTheme === undefined
+      || THEME_FIELDS.some((field) => previousTheme[field] !== this.values[field])
+    /* Which raw section keys moved. A write that touches only material fields
+     * is the liquid-glass block persisting a knob — everything else (myPresets,
+     * motion toggles, a theme field) keeps the old contract: the preview ends
+     * and the saved theme goes back on the document. Arrays/objects are
+     * compared by content: the Host rebuilds `myPresets`/`customVars` on every
+     * notification, and identity alone would read that as a real edit. */
+    const equal = (a: unknown, b: unknown): boolean => {
+      if (a === b) return true
+      if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
+      return JSON.stringify(a) === JSON.stringify(b)
+    }
+    const before = (previousSection ?? {}) as Record<string, unknown>
+    const after = (snapshot.value ?? {}) as Record<string, unknown>
+    const changedKeys = [...new Set([...Object.keys(before), ...Object.keys(after)])]
+      .filter((key) => !equal(before[key], after[key]))
+    const materialOnly = changedKeys.length > 0
+      && changedKeys.every((key) => (LG_FIELDS as readonly string[]).includes(key))
+    if (changedKeys.length === 0) {
+      // The Host echoed the same section (optimistic write, revision echo).
+      // Nothing to adopt — but applyTheme already repainted the saved theme,
+      // so put a live preview back on the document.
+      if (this.previewing && this.touched) {
+        this.shown = this.draftConfig
+        this.onPreview(this.shown)
+      } else {
+        this.shown = this.valuesConfig
+      }
+    } else if (!themeChanged && this.previewing && this.touched && materialOnly) {
+      // Keep the draft on screen, re-merged with the new material.
+      this.draftConfig = configFromThemeSection(this.defaults, { ...this.savedSection, ...this.draft }, this.overlay)
+      this.shown = this.draftConfig
+      this.onPreview(this.draftConfig)
+    } else {
+      // Any external setting change re-applies the SAVED theme (index.ts
+      // applyTheme); a transient preview no longer represents the document.
+      this.previewing = false
+      this.shown = this.valuesConfig
+      previewBar.hide()
+    }
     const myPresets = parseMyPresets(snapshot.value?.myPresets)
     this.store.update((state) => {
       state.status = snapshot.status
@@ -287,6 +346,7 @@ export class AppearanceSettingsController {
       state.previewing = this.previewing
       state.myPresets = myPresets
       state.activePreset = this.recomputeActivePreset(myPresets)
+      state.section = this.savedSection
     })
   }
 
@@ -305,6 +365,7 @@ export class AppearanceSettingsController {
       state.error = this.error
       state.previewing = this.previewing
       state.activePreset = this.recomputeActivePreset(state.myPresets)
+      state.section = this.savedSection
     })
   }
 

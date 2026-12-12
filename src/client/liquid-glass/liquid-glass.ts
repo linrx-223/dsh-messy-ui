@@ -43,7 +43,14 @@ let lgAnimTimer: number | null = null
 function liquidGlassCss(): string {
   const gate = (surface: LiquidGlassSurface, extra = ''): string =>
     surface.sel.map(sel => `html[${LG_FLAG}='1']${extra}[data-dsu-lg-${surface.key}='1'] ${sel}`).join(',')
-  const body = LG_SURFACES.map(surface => gate(surface)).join(',')
+  /* `layer` surfaces paint the material on a ::before layer instead of the
+   * element: a backdrop-filter on the element would become the containing
+   * block for its `position: fixed` descendants (the sidebar's collapse
+   * toggle then slides 40px into the brand mark). */
+  const isLayered = (surface: LiquidGlassSurface): boolean => 'layer' in surface && surface.layer === true
+  const directSurfaces = LG_SURFACES.filter(surface => !isLayered(surface))
+  const layeredSurfaces = LG_SURFACES.filter(isLayered)
+  const body = directSurfaces.map(surface => gate(surface)).join(',')
   const pseudoSurfaces = LG_SURFACES.filter(surface => surface.pseudo)
   const pseudoParts = pseudoSurfaces.flatMap(surface => gate(surface).split(','))
   /* Every selector must carry its own ::before/::after. Writing
@@ -121,12 +128,29 @@ function liquidGlassCss(): string {
    * (Shadow(radius = 24dp, offsetY = radius/6, black α0.1)): no per-surface
    * multiplier, so the string can be declared once and inherited. */
   const shadow = '0 var(--dsu-lg-shadow-y, 0px) var(--dsu-lg-shadow-b, 0px) color-mix(in srgb, var(--dsu-lg-depth) calc(var(--dsu-lg-shadow-a, 0) * 100%), transparent)'
+  /* The glass body itself — one string, used by the element rule and by the
+   * ::before layer of the `layer` surfaces (see isLayered). */
+  const material = `background-color:color-mix(in srgb, var(--dsu-lg-surface) calc(var(--dsu-lg-fill) * var(--dsu-lg-fill-mul, 1) * 100%), transparent)!important;background-image:linear-gradient(180deg, color-mix(in srgb, var(--dsu-lg-surface) calc(var(--dsu-lg-fill) * var(--dsu-lg-fill-mul, 1) * 125%), transparent), color-mix(in srgb, var(--dsu-lg-surface) calc(var(--dsu-lg-fill) * var(--dsu-lg-fill-mul, 1) * 50%), transparent) 55%, color-mix(in srgb, var(--dsu-lg-surface) calc(var(--dsu-lg-fill) * var(--dsu-lg-fill-mul, 1) * 100%), transparent))!important;backdrop-filter:${backdrop};-webkit-backdrop-filter:${backdrop};box-shadow:var(--dsu-lg-shadow),inset 0 calc(var(--dsu-lg-rh) * -.5) var(--dsu-lg-rh) color-mix(in srgb, var(--dsu-lg-depth) calc(var(--dsu-lg-depth-a) * 100%), transparent)`
+  /* `layer` surfaces: the element keeps no material of its own (no backdrop
+   * containing block, so fixed descendants stay viewport-fixed); the material
+   * paints on a z-index:-1 ::before, which is isolated so it sits above the
+   * element's background and below its content. The element needs a positioned
+   * box for that layer, and only for it — it is the one unlayered
+   * `position:relative` in this sheet (all four edges are `inset:0`, so a
+   * host-set `position` other than static still anchors correctly, but the
+   * anchor must win over a host `static`). */
+  const layeredRules = layeredSurfaces.map((surface) => {
+    const sels = gate(surface).split(',')
+    return `${sels.join(',')}{position:relative;isolation:isolate;background:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:none!important}\n`
+      + `${sels.map(sel => `${sel}::before`).join(',')}{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;${material}}`
+  }).join('\n')
   return `@property --dsu-lg-fill{syntax:'<number>';inherits:true;initial-value:.1}
 @property --dsu-lg-rim-a{syntax:'<number>';inherits:true;initial-value:.6}
 @property --dsu-lg-sheen-a{syntax:'<number>';inherits:true;initial-value:.3}
 html[${LG_FLAG}='1'] body{--dsu-lg-surface:var(--dsw-static-neutral-bluish-00);--dsu-lg-rim-color:var(--dsw-static-neutral-bluish-00);--dsu-lg-edge:var(--dsw-static-neutral-bluish-950);--dsu-lg-depth:var(--dsw-static-neutral-bluish-950);--dsu-lg-shadow:${shadow}}
 html[${LG_FLAG}='1'] body[data-ds-dark-theme]{--dsu-lg-surface:var(--dsw-static-neutral-bluish-850);--dsu-lg-edge:var(--dsw-static-neutral-bluish-00);--dsu-lg-depth:var(--dsw-static-neutral-bluish-1000, black)}
-${body}{background-color:color-mix(in srgb, var(--dsu-lg-surface) calc(var(--dsu-lg-fill) * var(--dsu-lg-fill-mul, 1) * 100%), transparent)!important;background-image:linear-gradient(180deg, color-mix(in srgb, var(--dsu-lg-surface) calc(var(--dsu-lg-fill) * var(--dsu-lg-fill-mul, 1) * 125%), transparent), color-mix(in srgb, var(--dsu-lg-surface) calc(var(--dsu-lg-fill) * var(--dsu-lg-fill-mul, 1) * 50%), transparent) 55%, color-mix(in srgb, var(--dsu-lg-surface) calc(var(--dsu-lg-fill) * var(--dsu-lg-fill-mul, 1) * 100%), transparent))!important;backdrop-filter:${backdrop};-webkit-backdrop-filter:${backdrop};box-shadow:var(--dsu-lg-shadow),inset 0 calc(var(--dsu-lg-rh) * -.5) var(--dsu-lg-rh) color-mix(in srgb, var(--dsu-lg-depth) calc(var(--dsu-lg-depth-a) * 100%), transparent)}
+${body}{${material}}
+${layeredRules}
 /* Surface tiers: small menus read denser and lighter; the composer sits
    between the menu and the dialog. The shadow is no longer scaled per tier. */
 html[${LG_FLAG}='1'][data-dsu-lg-menu='1'] [role='menu']{--dsu-lg-fill-mul:1.6;--dsu-lg-blur-mul:.7}

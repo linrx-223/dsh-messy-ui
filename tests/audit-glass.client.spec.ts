@@ -58,7 +58,11 @@ describe('G2 — both highlight layers stay inside the rim (no milk veil)', () =
     expect(css).toContain('mix-blend-mode:plus-lighter')
     expect(css).toContain('calc(var(--dsu-lg-sheen-a) * 85%)')
     expect(css).toContain('calc(var(--dsu-lg-sheen-a) * 45%)')
-    expect(css).not.toContain('z-index:-1')
+    // The only negative layer is the sidebar's material (fields.ts `layer`);
+    // no highlight layer may sit below the glass face.
+    const negative = css.match(/[^{}]*\{[^}]*z-index:-1[^}]*\}/g) ?? []
+    expect(negative).toHaveLength(1)
+    expect(negative[0]).toContain("[class*='_sidebarCol']")
   })
 
   it('ships sheen 0 by default', () => {
@@ -187,7 +191,9 @@ describe('G13 / G15 / G16 — no grain, one rim, light-theme text shadow', () =>
     expect(css).not.toContain('--dsu-lg-band-a')
     expect(css).not.toContain('linear-gradient(135deg')
     expect(css).not.toContain('linear-gradient(165deg')
-    expect(css.match(/::before\{/g)?.length ?? 0).toBe(1)
+    // One grouped rim rule, plus the sidebar's material layer (fields.ts `layer`).
+    expect(css.match(/::before\{/g)?.length ?? 0).toBe(2)
+    expect(css).toMatch(/\[class\*='_sidebarCol'\]::before\{/)
     expect(css).toContain(":not([data-ds-dark-theme]) [role='dialog']{text-shadow")
   })
 })
@@ -223,7 +229,7 @@ describe('theme + accent switching', () => {
 describe('positioning — a surface is only boxed where the Host gives it no position', () => {
   const layerRule = /^@layer\{(.*)\}$/m
 
-  it('emits the position:relative anchor once, inside a cascade layer', () => {
+  it('emits the position:relative anchors — pseudo surfaces in a layer, the sidebar unlayered', () => {
     applyLiquidGlass(enabled)
     const css = styleText()
     // Every pseudo surface, gated, and nothing but the anchor in the layer.
@@ -234,7 +240,13 @@ describe('positioning — a surface is only boxed where the Host gives it no pos
     )
     // Unlayered, that rule outranked the host's `.rezYhW_menu { position: fixed }`
     // and dropped the sub-agent popover into normal flow at the end of <body>.
-    expect(css.replace(layerRule, '')).not.toContain('position:relative')
+    // The sidebar is the one exception: its material lives on an absolute
+    // ::before layer, which needs the element itself to be the anchor.
+    const unlayered = css.replace(layerRule, '')
+    expect(unlayered.match(/position:relative/g) ?? []).toHaveLength(1)
+    expect(unlayered).toMatch(
+      /html\[data-dsu-lg='1'\]\[data-dsu-lg-sidebar='1'\] \[class\*='_sidebarCol'\]\{position:relative;/,
+    )
   })
 
   it('keeps the radius rules unlayered and free of any anchor', () => {

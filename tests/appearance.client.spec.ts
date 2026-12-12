@@ -241,4 +241,39 @@ describe('AppearanceSettingsController — live apply', () => {
     expect(state.shown.accent).toBe('#abc123')
     expect(state.draftConfig).toBe(state.shown)
   })
+
+  it('keeps the draft preview on screen when the material block writes to the scope', () => {
+    // The 液态玻璃 block lives on this page but persists straight to the scope:
+    // its writes are material fields, not theme edits, so they must not cancel
+    // the draft preview (the page would snap back to the saved theme).
+    const { applied, onPreview } = collect()
+    const scope = fakeScope(loaded({ accent: '#111111' }))
+    const controller = new AppearanceSettingsController(scope, defaults, onPreview)
+    const { dispose } = controller.mount()
+    controller.setField('surfaceOpacity', 77)
+    expect(controller.store.getSnapshot().previewing).toBe(true)
+    void scope.set('liquidGlassBlur', 6)
+    // The Host echoes the same section after an optimistic write: no field
+    // moved, so the preview must survive that notification too.
+    void scope.set('liquidGlassBlur', 6)
+    const state = controller.store.getSnapshot()
+    expect(state.previewing).toBe(true)
+    // The draft is still what the document shows, now carrying the new material.
+    expect(state.shown.surfaceOpacity).toBe(77)
+    expect(state.shown.liquidGlassBlur).toBe(6)
+    expect(applied.at(-1)).toMatchObject({ surfaceOpacity: 77, liquidGlassBlur: 6 })
+    dispose()
+  })
+
+  it('drops the preview when an external THEME edit lands', () => {
+    const scope = fakeScope(loaded({ accent: '#111111' }))
+    const controller = new AppearanceSettingsController(scope, defaults, () => {})
+    const { dispose } = controller.mount()
+    controller.setField('surfaceOpacity', 77)
+    void scope.set('accent', '#00aa66')
+    const state = controller.store.getSnapshot()
+    expect(state.previewing).toBe(false)
+    expect(state.shown.accent).toBe('#00aa66')
+    dispose()
+  })
 })

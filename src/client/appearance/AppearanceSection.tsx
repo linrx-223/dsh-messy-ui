@@ -11,6 +11,8 @@ import { cssSupports, presetPreviewVars, previewMaterialOf, themePreviewVars, ty
 import { PRESETS } from '../presets.ts'
 import { FONT_PRESETS } from '../font-presets.ts'
 import { AppearancePreview } from './AppearancePreview.tsx'
+import { AppearanceSelect } from './AppearanceSelect.tsx'
+import { LiquidGlassPanel } from './LiquidGlassPanel.tsx'
 import css from './AppearanceSection.module.css'
 
 /** Props the renderer binds for the section. */
@@ -40,28 +42,10 @@ type AppearanceSliderKey =
   | 'surfaceOpacity' | 'sidebarOpacity' | 'chatSurfaceOpacity'
   | 'inputOpacity' | 'codeBlockOpacity' | 'darkSurfaceOpacity' | 'darkScrim'
 
-type RefineLabel =
-  | 'radius.inherit' | 'radius.sm' | 'radius.md' | 'radius.lg' | 'radius.xl'
-  | 'shadow.inherit' | 'shadow.none' | 'shadow.soft' | 'shadow.medium' | 'shadow.strong'
-  | 'tone.inherit' | 'tone.soft' | 'tone.dim' | 'tone.bright'
+/** Locale key of one wallpaper-tone option. */
+type ToneLabel = 'tone.inherit' | 'tone.soft' | 'tone.dim' | 'tone.bright'
 
-const CORNER_RADIUS_OPTIONS: readonly { id: string; label: RefineLabel }[] = [
-  { id: 'inherit', label: 'radius.inherit' },
-  { id: 'sm', label: 'radius.sm' },
-  { id: 'md', label: 'radius.md' },
-  { id: 'lg', label: 'radius.lg' },
-  { id: 'xl', label: 'radius.xl' },
-]
-
-const SHADOW_OPTIONS: readonly { id: string; label: RefineLabel }[] = [
-  { id: 'inherit', label: 'shadow.inherit' },
-  { id: 'none', label: 'shadow.none' },
-  { id: 'soft', label: 'shadow.soft' },
-  { id: 'medium', label: 'shadow.medium' },
-  { id: 'strong', label: 'shadow.strong' },
-]
-
-const TONE_OPTIONS: readonly { id: string; label: RefineLabel }[] = [
+const TONE_OPTIONS: readonly { id: string; label: ToneLabel }[] = [
   { id: 'inherit', label: 'tone.inherit' },
   { id: 'soft', label: 'tone.soft' },
   { id: 'dim', label: 'tone.dim' },
@@ -197,6 +181,7 @@ const PresetCard = memo(function PresetCard({
 export function AppearanceSection({
   t, useAppearance, setField, applyFontPreset, randomInspiration, resetGroup, preview, applyPreset, saveMyPreset, removeMyPreset, applyMyPreset,
   cancelPreview, save, resetAll, renderSlot, close,
+  setLiquid, previewLiquid, resetLiquid, applyLiquidPreset,
 }: AppearanceSectionProps) {
   const state = useAppearance((value) => value)
   const translator = t
@@ -260,6 +245,20 @@ export function AppearanceSection({
   const fontPresetId = FONT_PRESETS.find(
     (preset) => preset.uiFont === str('fontFamily', '') && preset.codeFont === str('codeFontFamily', ''),
   )?.id ?? '__custom__'
+
+  // Dropdown rows: translate each option table once per locale instead of on
+  // every selector render (the four menus share the same shape).
+  const toneOptionRows = useMemo(
+    () => TONE_OPTIONS.map((option) => ({ id: option.id, label: translator(option.label) })),
+    [translator],
+  )
+  const fontOptionRows = useMemo(
+    () => [
+      ...FONT_PRESETS.map((preset) => ({ id: preset.id, label: translator(preset.nameKey) })),
+      { id: '__custom__', label: translator('fontCustom') },
+    ],
+    [translator],
+  )
 
   // Saving (and read-only mode) locks every control so a write in flight can
   // never interleave with a new edit.
@@ -404,21 +403,6 @@ export function AppearanceSection({
         </div>
 
         <div className={css.row}>
-          <label className={css.label} htmlFor="appearance-glass">{translator('glass')}</label>
-          <select
-            id="appearance-glass"
-            className={css.select}
-            value={str('glass', 'frosted')}
-            disabled={!editable}
-            onChange={(event) => setField('glass', event.target.value)}
-          >
-            {GLASS_OPTIONS.map((option) => (
-              <option key={option.id} value={option.id}>{translator(option.label)}</option>
-            ))}
-          </select>
-        </div>
-
-        <div className={css.row}>
           <label className={css.label} htmlFor="appearance-gradient">{translator('gradient')}</label>
           <input
             id="appearance-gradient"
@@ -451,17 +435,13 @@ export function AppearanceSection({
 
         <div className={css.row}>
           <label className={css.label} htmlFor="appearance-wallpaperTone">{translator('wallpaperTone')}</label>
-          <select
+          <AppearanceSelect
             id="appearance-wallpaperTone"
-            className={css.select}
             value={str('wallpaperTone', 'inherit')}
             disabled={!editable}
-            onChange={(event) => setField('wallpaperTone', event.target.value)}
-          >
-            {TONE_OPTIONS.map((option) => (
-              <option key={option.id} value={option.id}>{translator(option.label)}</option>
-            ))}
-          </select>
+            options={toneOptionRows}
+            onSelect={(value) => setField('wallpaperTone', value)}
+          />
         </div>
       </GroupCard>
 
@@ -572,18 +552,13 @@ export function AppearanceSection({
       <GroupCard title={translator('groupTypography')} resetLabel={translator('groupReset')} group="typography" writable={editable} onReset={resetGroup}>
         <div className={css.row}>
           <label className={css.label} htmlFor="appearance-fontPreset">{translator('fontPreset')}</label>
-          <select
+          <AppearanceSelect
             id="appearance-fontPreset"
-            className={css.select}
             value={fontPresetId}
             disabled={!editable}
-            onChange={(event) => { if (event.target.value !== '__custom__') applyFontPreset(event.target.value) }}
-          >
-            {FONT_PRESETS.map((preset) => (
-              <option key={preset.id} value={preset.id}>{translator(preset.nameKey)}</option>
-            ))}
-            <option value="__custom__">{translator('fontCustom')}</option>
-          </select>
+            options={fontOptionRows}
+            onSelect={(id) => { if (id !== '__custom__') applyFontPreset(id) }}
+          />
           <p className={css.hint}>{translator('fontPresetHint')}</p>
         </div>
 
@@ -635,36 +610,6 @@ export function AppearanceSection({
       {/* 质感: the opt-in refinement knobs. */}
       <GroupCard title={translator('refineTitle')} resetLabel={translator('groupReset')} group="refine" writable={editable} onReset={resetGroup}>
         <div className={css.row}>
-          <label className={css.label} htmlFor="appearance-cornerRadius">{translator('cornerRadius')}</label>
-          <select
-            id="appearance-cornerRadius"
-            className={css.select}
-            value={str('cornerRadius', 'inherit')}
-            disabled={!editable}
-            onChange={(event) => setField('cornerRadius', event.target.value)}
-          >
-            {CORNER_RADIUS_OPTIONS.map((option) => (
-              <option key={option.id} value={option.id}>{translator(option.label)}</option>
-            ))}
-          </select>
-        </div>
-
-        <div className={css.row}>
-          <label className={css.label} htmlFor="appearance-surfaceShadow">{translator('surfaceShadow')}</label>
-          <select
-            id="appearance-surfaceShadow"
-            className={css.select}
-            value={str('surfaceShadow', 'inherit')}
-            disabled={!editable}
-            onChange={(event) => setField('surfaceShadow', event.target.value)}
-          >
-            {SHADOW_OPTIONS.map((option) => (
-              <option key={option.id} value={option.id}>{translator(option.label)}</option>
-            ))}
-          </select>
-        </div>
-
-        <div className={css.row}>
           <label className={css.label} htmlFor="appearance-focusGlow">{translator('focusGlow')}</label>
           <span className={css.check}>
             <input
@@ -694,6 +639,18 @@ export function AppearanceSection({
           </div>
         ))}
       </GroupCard>
+
+      {/* 液态玻璃: the material block moved here from 动效 (a look, not a
+          motion). It persists straight to the scope; the draft preview stays
+          on the document across those writes. */}
+      <LiquidGlassPanel
+        liquid={state.section}
+        setLiquid={setLiquid}
+        previewLiquid={previewLiquid}
+        resetLiquid={resetLiquid}
+        applyLiquidPreset={applyLiquidPreset}
+        t={translator}
+      />
 
       <div className={css.footer}>
         {state.dirty ? <span className={css.dirty}>{translator('dirty')}</span> : null}

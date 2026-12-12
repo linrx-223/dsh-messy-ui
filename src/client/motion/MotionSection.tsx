@@ -16,7 +16,6 @@ import {
   type MotionStyle, type NewChatMotionStyle, type SidebarMotionStyle, type UiCustomSection,
 } from '../../shared.ts'
 import type { MotionKey } from './motion-locales.ts'
-import { LiquidGlassPanel } from './LiquidGlassPanel.tsx'
 import css from './MotionSection.module.css'
 
 /** Registration-side preference face. */
@@ -43,14 +42,6 @@ export interface MotionSectionInjected {
   setSettingsMotionEnabled: (enabled: boolean) => void
   /** Apply one curated motion preset (every toggle + every style at once). */
   applyMotionPreset: (preset: MotionPresetId) => void
-  /** Persist one liquid-glass material field. */
-  setLiquid: (field: string, value: boolean | number) => Promise<unknown> | void
-  /** Preview one liquid-glass material field without persisting it. */
-  previewLiquid: (field: string, value: boolean | number) => void
-  /** Reset every liquid-glass material field to its default. */
-  resetLiquid: () => Promise<unknown> | void
-  /** Apply one liquid-glass material preset bundle. */
-  applyLiquidPreset: (presetId: string) => Promise<unknown> | void
 }
 
 /** Full Settings-section props. */
@@ -112,7 +103,7 @@ export function MotionSection({
   useMotion, setMotionEnabled, setMotionStyle,
   setSidebarMotionEnabled, setSidebarMotionStyle,
   setSelectionMotionEnabled, setNewChatMotionEnabled, setNewChatMotionStyle, setSettingsMotionEnabled,
-  applyMotionPreset, setLiquid, previewLiquid, resetLiquid, applyLiquidPreset, t,
+  applyMotionPreset, t,
 }: MotionSectionProps) {
   const scope = useMotion((value) => value)
   const enabled = scope?.value?.motionEnabled ?? true
@@ -333,14 +324,6 @@ export function MotionSection({
           />
         </label>
       </div>
-      <LiquidGlassPanel
-        liquid={scope?.value}
-        setLiquid={setLiquid}
-        previewLiquid={previewLiquid}
-        resetLiquid={resetLiquid}
-        applyLiquidPreset={applyLiquidPreset}
-        t={translator}
-      />
     </div>
   )
 }

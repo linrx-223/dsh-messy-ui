@@ -6,12 +6,21 @@
  * shows, and the previews keep to their backdrop budget (the mini UI's chat
  * glass is the only backdrop-filter either stylesheet declares).
  */
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { act } from 'react-dom/test-utils'
 import { createRoot, type Root } from 'react-dom/client'
 import { createElement, type ReactElement } from 'react'
+
+// The appearance selector opens through the host Menu primitive; that package
+// ships its own CSS modules, which this suite does not process. Stub the two
+// atoms so the section mounts without the host package (the selectors'
+// trigger is not what this suite asserts).
+vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
+  IconChevronDownOutlineRegular: () => null,
+  Menu: () => null,
+}))
 import { AppearanceSection } from '../src/client/appearance/AppearanceSection.tsx'
 import { AppearancePreview } from '../src/client/appearance/AppearancePreview.tsx'
 import { normalizeConfig, type CustomThemeConfig } from '../src/client/config.ts'

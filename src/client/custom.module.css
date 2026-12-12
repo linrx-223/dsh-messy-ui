@@ -188,10 +188,23 @@ html[data-dsu-active='1'] [role='menu'] {
   outline-offset: 2px;
 }
 
-/* Optional extra glow (strength scales with --dsu-focus-glow, 0 = none). */
+/* Optional extra glow (strength scales with --dsu-focus-glow, 0 = none). A
+   soft halo OUTSIDE the crisp ring — it used to be a second 2px ring at offset
+   0, so the two concentric frames read as a doubled, misaligned border on
+   rounded pills. Nav cells are excluded: the Host kills their outline, so the
+   halo painted on its own as a stray blue haze around a settings row. */
 html[data-dsu-active='1'] input:focus-visible,
 html[data-dsu-active='1'] textarea:focus-visible,
-html[data-dsu-active='1'] button:focus-visible,
+html[data-dsu-active='1'] button:not([class*='_navCell']):focus-visible,
 html[data-dsu-active='1'] [role='button']:focus-visible {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dsu-accent, #4176e6) calc(var(--dsu-focus-glow, 0) * 45%), transparent);
+  box-shadow: 0 0 12px 2px color-mix(in srgb, var(--dsu-accent, #4176e6) calc(var(--dsu-focus-glow, 0) * 45%), transparent);
+}
+
+/* Settings nav rows already carry a filled 12px pill, and the Host sets
+   `outline: none` on them (it ranks above the shared ring above). Give them
+   one ring INSIDE the pill instead: no floating second frame, no halo, and
+   the focus stays visible for keyboard users whatever the theme gate says. */
+[class*='_navCell']:focus-visible {
+  outline: 2px solid var(--dsu-accent, var(--dsw-alias-brand-primary)) !important;
+  outline-offset: -2px !important;
 }

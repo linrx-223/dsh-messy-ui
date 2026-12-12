@@ -1,22 +1,27 @@
 /**
- * The "液态玻璃" block inside the 动效 settings section: master switch, material
+ * The "液态玻璃" block of the 外观 settings section: master switch, material
  * presets, every material knob as a slider, and per-surface switches. Slider
  * drags preview through `previewLiquid` (CSS variables only) and persist
  * through `setLiquid` on a short debounce, so dragging stays smooth and the
  * remote settings service is not spammed.
+ *
+ * Moved here from 动效 (the material is a look, not a motion): it writes the
+ * material fields straight to the settings scope, while the rest of this page
+ * edits a draft — the controller keeps a draft preview on screen across those
+ * writes (see controller.sync).
  */
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
-import type { UiCustomSection } from '../../shared.ts'
-import { LG_NUMBERS, LG_PRESETS, LG_SURFACES, type LiquidGlassNumberField } from '../liquid-glass/fields.ts'
-import type { MotionKey } from './motion-locales.ts'
+import {
+  LG_NUMBERS, LG_PRESETS, LG_SURFACES,
+  type LiquidGlassConfig, type LiquidGlassNumberField,
+} from '../liquid-glass/fields.ts'
+import type { LiquidGlassKey } from './appearance-locales.ts'
 import css from './LiquidGlassPanel.module.css'
-import rowStyle from './MotionSection.module.css'
 
-/** Props supplied by the motion section (the scope actions live in index.ts). */
+/** Props supplied by the appearance section (the scope actions live in index.ts). */
 export interface LiquidGlassPanelProps {
-  /** The live ui-custom settings value (material fields included). */
-  liquid: UiCustomSection | undefined
+  /** The live settings value (material fields included). */
+  liquid: Partial<LiquidGlassConfig> | undefined
   /** Persist one material field; resolves false when the Host rejected it. */
   setLiquid: (field: string, value: boolean | number) => Promise<unknown> | void
   /** Preview one material field without persisting it. */
@@ -25,8 +30,8 @@ export interface LiquidGlassPanelProps {
   resetLiquid: () => Promise<unknown> | void
   /** Apply one material preset bundle. */
   applyLiquidPreset: (presetId: string) => Promise<unknown> | void
-  /** The motion section's translator. */
-  t: TranslateNS<'ui-custom.motion'>
+  /** The appearance section's translator. */
+  t: (key: LiquidGlassKey) => string
 }
 
 /** Slider rows, in display order. */
@@ -36,8 +41,8 @@ const LG_SLIDERS: readonly {
   max: number
   step: number
   unit: string
-  title: MotionKey
-  desc: MotionKey
+  title: LiquidGlassKey
+  desc: LiquidGlassKey
 }[] = [
   { field: 'liquidGlassBase', min: 0, max: 100, step: 1, unit: '%', title: 'lgBaseTitle', desc: 'lgBaseDesc' },
   { field: 'liquidGlassFill', min: 0, max: 60, step: 1, unit: '%', title: 'lgFillTitle', desc: 'lgFillDesc' },
@@ -57,7 +62,7 @@ const LG_SLIDERS: readonly {
 /** Three display groups: material / edge / light (13 knobs no longer read as a debug table). */
 const LG_GROUPS: readonly {
   key: string
-  title: MotionKey
+  title: LiquidGlassKey
   fields: readonly LiquidGlassNumberField[]
 }[] = [
   { key: 'material', title: 'lgGroupMaterial', fields: ['liquidGlassBase', 'liquidGlassFill', 'liquidGlassBlur', 'liquidGlassSaturate', 'liquidGlassBrightness'] },
@@ -68,7 +73,7 @@ const LG_GROUPS: readonly {
 const SLIDER_BY_FIELD = new Map(LG_SLIDERS.map(slider => [slider.field, slider]))
 
 /** Preset label / description locale keys. */
-const LG_PRESET_META: Readonly<Record<string, { label: MotionKey; desc: MotionKey }>> = {
+const LG_PRESET_META: Readonly<Record<string, { label: LiquidGlassKey; desc: LiquidGlassKey }>> = {
   clear: { label: 'lgPresetClear', desc: 'lgPresetClearDesc' },
   frosted: { label: 'lgPresetFrosted', desc: 'lgPresetFrostedDesc' },
   thick: { label: 'lgPresetThick', desc: 'lgPresetThickDesc' },
@@ -149,40 +154,40 @@ export function LiquidGlassPanel({
     }, immediate ? 0 : 240)
   }
   const enabled = value('liquidGlassEnabled', false) === true
-  const row = (className: string, title: MotionKey, desc: MotionKey, control: ReactNode, key?: string): ReactElement => (
+  const row = (className: string, title: LiquidGlassKey, desc: LiquidGlassKey, control: ReactNode, key?: string): ReactElement => (
     <div className={className} key={key}>
-      <div className={rowStyle.rowText}>
-        <div className={rowStyle.title}>{t(title)}</div>
-        <div className={rowStyle.desc}>{t(desc)}</div>
+      <div className={css.rowText}>
+        <div className={css.title}>{t(title)}</div>
+        <div className={css.desc}>{t(desc)}</div>
       </div>
       {control}
     </div>
   )
   return (
     <div className={css.lgSection}>
-      <h3 className={rowStyle.heading}>{t('lgTitle')}</h3>
-      <p className={rowStyle.intro}>{t('lgIntro')}</p>
+      <h3 className={css.heading}>{t('lgTitle')}</h3>
+      <p className={css.intro}>{t('lgIntro')}</p>
       {failed ? <p className={css.lgError} role="alert">{t('lgSaveFailed')}</p> : null}
-      {row(`${rowStyle.row} ${rowStyle.rowDivider}`, 'lgToggleTitle', 'lgToggleDesc', (
-        <label className={rowStyle.switch}>
+      {row(`${css.row} ${css.rowDivider}`, 'lgToggleTitle', 'lgToggleDesc', (
+        <label className={css.switch}>
           <input
             type="checkbox"
-            className={rowStyle.checkbox}
+            className={css.checkbox}
             aria-label={t('lgToggleTitle')}
             checked={enabled}
             onChange={event => push('liquidGlassEnabled', event.target.checked, true)}
           />
         </label>
       ))}
-      {row(`${rowStyle.row} ${rowStyle.rowDivider} ${enabled ? '' : rowStyle.rowDisabled}`, 'lgPresetTitle', 'lgPresetDesc', (
-        <div className={rowStyle.presets} role="group" aria-label={t('lgPresetTitle')}>
+      {row(`${css.row} ${css.rowDivider} ${enabled ? '' : css.rowDisabled}`, 'lgPresetTitle', 'lgPresetDesc', (
+        <div className={css.presets} role="group" aria-label={t('lgPresetTitle')}>
           {LG_PRESETS.map((preset) => {
             const meta = LG_PRESET_META[preset.id]
             return (
               <button
                 key={preset.id}
                 type="button"
-                className={rowStyle.preset}
+                className={css.preset}
                 disabled={!enabled}
                 title={t(meta.desc)}
                 onClick={() => { clearPending(); runBulk(applyLiquidPreset(preset.id)) }}
@@ -221,10 +226,10 @@ export function LiquidGlassPanel({
               ), slider.field)
             })}
             {group.key === 'light' ? row(css.lgSliderRow, 'lgDepthTitle', 'lgDepthDesc', (
-              <label className={rowStyle.switch}>
+              <label className={css.switch}>
                 <input
                   type="checkbox"
-                  className={rowStyle.checkbox}
+                  className={css.checkbox}
                   disabled={!enabled}
                   aria-label={t('lgDepthTitle')}
                   checked={value('liquidGlassDepth', true) !== false}
@@ -247,7 +252,7 @@ export function LiquidGlassPanel({
                   disabled={!enabled}
                   onClick={() => push(surface.field, !on, true)}
                 >
-                  {t(`lgSurface_${surface.key}` as MotionKey)}
+                  {t(`lgSurface_${surface.key}` as LiquidGlassKey)}
                 </button>
               )
             })}
@@ -255,8 +260,8 @@ export function LiquidGlassPanel({
         ))}
         <p className={css.lgNote}>{t('lgNote')}</p>
       </div>
-      {row(`${rowStyle.row} ${rowStyle.rowDivider}`, 'lgResetTitle', 'lgResetDesc', (
-        <button type="button" className={rowStyle.selector} onClick={() => { clearPending(); runBulk(resetLiquid()) }}>
+      {row(`${css.row} ${css.rowDivider}`, 'lgResetTitle', 'lgResetDesc', (
+        <button type="button" className={css.selector} onClick={() => { clearPending(); runBulk(resetLiquid()) }}>
           {t('lgReset')}
         </button>
       ))}

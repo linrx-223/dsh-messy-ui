@@ -370,6 +370,21 @@ export function apply(ctx: ClientContext, config?: Partial<CustomThemeConfig>): 
       inject: (): AppearanceInjected => ({
         hooks: { appearance: appearance.store },
         ...appearanceActions,
+        // The 液态玻璃 block lives on this page (moved out of 动效); its knobs
+        // persist straight to the scope — the controller keeps a draft preview
+        // on screen across those writes.
+        setLiquid: (field, value) => scope.set(field, value),
+        previewLiquid: (field, value) => { previewLiquidGlass(field as keyof LiquidGlassConfig, value) },
+        resetLiquid: () => scope.unsetMany(LG_FIELDS),
+        applyLiquidPreset: (presetId) => {
+          const preset = LG_PRESETS.find(entry => entry.id === presetId)
+          if (preset === undefined) return
+          // Only a preset bundle fades; slider drags preview without transitions.
+          flashLiquidPresetTransition()
+          // One mutate for the whole bundle (parallel writes share a stale
+          // revision and all but the first would be rejected).
+          return scope.setMany(Object.entries(preset.values))
+        },
       }),
     }, AppearanceSection))
 
@@ -697,18 +712,6 @@ export function apply(ctx: ClientContext, config?: Partial<CustomThemeConfig>): 
         setNewChatMotionEnabled: (value) => { void scope.set('newChatMotionEnabled', value) },
         setNewChatMotionStyle: (style) => { void scope.set('newChatMotionStyle', style) },
         setSettingsMotionEnabled: (value) => { void scope.set('settingsMotionEnabled', value) },
-        setLiquid: (field, value) => scope.set(field, value),
-        previewLiquid: (field, value) => { previewLiquidGlass(field as keyof LiquidGlassConfig, value) },
-        resetLiquid: () => scope.unsetMany(LG_FIELDS),
-        applyLiquidPreset: (presetId) => {
-          const preset = LG_PRESETS.find(entry => entry.id === presetId)
-          if (preset === undefined) return
-          // Only a preset bundle fades; slider drags preview without transitions.
-          flashLiquidPresetTransition()
-          // One mutate for the whole bundle (parallel writes share a stale
-          // revision and all but the first would be rejected).
-          return scope.setMany(Object.entries(preset.values))
-        },
         applyMotionPreset: (presetId) => {
           if (!isMotionPresetId(presetId)) return
           const config = MOTION_PRESETS.find(preset => preset.id === presetId)?.config

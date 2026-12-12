@@ -138,15 +138,85 @@
   font-family: var(--dsw-font-family, system-ui, sans-serif);
 }
 
+/* Selector tier: every appearance dropdown used to be a native <select>, whose
+   option list is painted by the OS (the screenshot showed the raw Windows
+   highlight), so no stylesheet could reach it. The trigger stays in the same
+   width slot as before and takes the liquid-glass palette through the local
+   --select-* variables: one declaration per state, and the material switch is
+   a single gated block at the end. */
 .select {
   box-sizing: border-box;
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   height: var(--dsu-control-h, 32px);
-  padding: 0 8px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsu-control-radius, 6px);
-  background: var(--dsw-specific-input-major);
+  padding: 0 10px 0 12px;
+  border: 1px solid var(--select-border, var(--dsw-alias-border-l2));
+  border-radius: var(--select-radius, var(--dsu-control-radius, 6px));
+  background: var(--select-bg, var(--dsw-specific-input-major));
+  box-shadow: var(--select-shadow, none);
   color: var(--dsw-alias-label-primary);
+  font: inherit;
   font-size: var(--dsu-font-md, 13px);
+  line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.select:hover:not(:disabled) {
+  --select-bg: var(--dsw-alias-interactive-bg-hover);
+}
+
+.select:disabled {
+  cursor: default;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.selectLabel {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selectChevron {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  transition: transform 160ms ease;
+}
+
+.selectOpen .selectChevron {
+  transform: rotate(180deg);
+}
+
+/* Anchor wrapper the host Menu renders around the trigger (grid cell width). */
+.selectAnchor {
+  width: 100%;
+  min-width: 0;
+}
+
+/* Liquid glass: the trigger takes the same palette as the card it opens —
+   fill tint, specular rim and the top highlight — so a closed dropdown
+   already reads as glass before its menu comes down. No backdrop-filter
+   here: the control sits on an already opaque card, so a blur would cost a
+   GPU layer and paint nothing (the opened menu carries the real material). */
+html[data-dsu-lg='1'] .select {
+  --select-bg: color-mix(in srgb, var(--dsu-lg-surface, var(--dsw-static-neutral-bluish-00)) calc(var(--dsu-lg-fill, 0.1) * 190%), transparent);
+  --select-border: color-mix(in srgb, var(--dsu-lg-rim-color, var(--dsw-static-neutral-bluish-00)) calc(var(--dsu-lg-rim-a, 0.6) * 34%), transparent);
+  --select-radius: calc(var(--dsu-lg-radius, 24px) * 0.5);
+  --select-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--dsu-lg-rim-color, var(--dsw-static-neutral-bluish-00)) calc(var(--dsu-lg-rim-a, 0.6) * 55%), transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--dsu-lg-edge, var(--dsw-static-neutral-bluish-950)) 16%, transparent),
+    0 2px 10px color-mix(in srgb, var(--dsu-lg-depth, var(--dsw-static-neutral-bluish-950)) 14%, transparent);
+}
+
+html[data-dsu-lg='1'] .select:hover:not(:disabled),
+html[data-dsu-lg='1'] .select.selectOpen {
+  --select-bg: color-mix(in srgb, var(--dsu-lg-surface, var(--dsw-static-neutral-bluish-00)) calc(var(--dsu-lg-fill, 0.1) * 260%), transparent);
+  --select-border: color-mix(in srgb, var(--dsu-lg-rim-color, var(--dsw-static-neutral-bluish-00)) calc(var(--dsu-lg-rim-a, 0.6) * 55%), transparent);
 }
 
 .color {

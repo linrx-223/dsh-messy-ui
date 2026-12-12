@@ -1,13 +1,130 @@
-/* Liquid-glass settings block: sliders, preset chips and surface chips
-   (rows reuse MotionSection.module.css so the rhythm matches the section). */
+/* Liquid-glass settings block: a card in the appearance page's rhythm, with
+   its own row shell (the block no longer borrows the motion section's CSS). */
 
 .lgSection {
   display: flex;
   flex-direction: column;
-  gap: var(--dsu-space-2, 8px);
-  margin-top: 24px;
-  padding-top: 20px;
+  gap: var(--dsu-space-3, 12px);
+  padding: var(--dsu-space-3, 12px);
+  border-radius: var(--dsu-radius, 12px);
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: color-mix(in srgb, var(--dsw-alias-bg-base) 78%, transparent);
+}
+
+.heading {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+}
+
+.intro {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* One settings row: copy left, control right (motion-section rhythm). */
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+}
+
+.rowDivider {
   border-top: 1px solid var(--dsw-alias-border-l2);
+}
+
+.rowDisabled {
+  opacity: 0.5;
+}
+
+.rowText {
+  min-width: 0;
+}
+
+.title {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.desc {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.switch {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+.checkbox {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--dsw-alias-brand-primary);
+  cursor: pointer;
+}
+
+/* Preset pill row: three one-click material combos. */
+.presets {
+  display: inline-flex;
+  gap: 6px;
+  flex: none;
+}
+
+.preset {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--dsu-control-h, 32px);
+  padding: 0 14px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsu-pill-radius, 999px);
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+.preset:hover:not(:disabled) {
+  border-color: var(--dsw-alias-border-l3);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.preset:disabled {
+  cursor: default;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.selector {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  height: var(--dsu-control-h, 32px);
+  padding: 0 10px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsu-control-radius, 6px);
+  background: var(--dsw-specific-input-major);
+  font: inherit;
+  font-size: var(--dsu-font-md, 13px);
+  line-height: 20px;
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+}
+
+.selector:hover:not(:disabled) {
+  border-color: var(--dsw-alias-border-l3);
+  background: var(--dsw-alias-interactive-bg-hover);
 }
 
 /* Grouped knobs (material / edge / light) — no more 13-row debug table. */
@@ -149,6 +266,7 @@
 
 /* Narrow panes: the slider drops below the copy. */
 @media (max-width: 560px) {
+  .row,
   .lgSliderRow {
     flex-wrap: wrap;
   }
@@ -160,5 +278,9 @@
   .lgRange {
     flex: 1 1 auto;
     width: auto;
+  }
+
+  .presets {
+    flex-wrap: wrap;
   }
 }
