@@ -1,4 +1,4 @@
-# Dsh-Messy-UI
+# Dsh-Messy-UI v1.30
 
 <div align="center">
 
@@ -14,10 +14,9 @@
 
 ### 简介
 
-Dsh-messy-ui 是一个纯前端插件，它为用户提供了浮动历史记录条、用户消息md渲染、外观调试、插件市场、快捷键、用量统计和动效功能。
+Dsh-messy-ui 是一个纯前端插件，它为用户提供了浮动历史记录条、用户消息md渲染、外观调试、快捷键、用量统计和动效功能。
 
 - **修改了通用设置项** —— 在「设置 → 通用」里新增了历史记录条（位置、数量）和用户消息 Markdown 渲染开关；
-- **修改了插件项** —— 在「设置 → 插件」里新增了「插件市场」；
 - **新增了四个设置页** —— 「外观」「快捷键」「用量统计」「动效」。
 
 所有功能默认关闭，不配置时保持与原生界面一致，全程零 shell 改动。
@@ -53,7 +52,6 @@ Dsh-messy-ui 是一个纯前端插件，它为用户提供了浮动历史记录�
 | 设置 → 应用用量 | 新增页面 | 用量统计，使用四窗口聚合、趋势图，展示会话用量排行 |
 | 设置 → 动效 | 新增页面 | 对话/侧边栏/新建对话入场动效与选中框动效，含三套一键预设 |
 | 设置 → 通用 | 修改原有页 | 新增浮动历史条（可调节位置，数量）、用户消息 Markdown 渲染开关 |
-| 设置 → 插件 | 修改原有页 | 新增「插件市场」，收录第三方插件目录 |
 
 ---
 
@@ -67,12 +65,9 @@ Dsh-messy-ui 是一个纯前端插件，它为用户提供了浮动历史记录�
 
 **预览**—— 主题定制支持小窗预览。
 
-<img src="https://cdn.jsdelivr.net/gh/linrx-223/dsh-messy-ui@main/assets/preview-mini.png" width="720" alt="小窗预览">
+<img src="https://cdn.jsdelivr.net/gh/linrx-223/dsh-messy-ui@main/assets/preview-mini.png?v=1.30" width="720" alt="小窗预览">
 
 也支持全屏预览，按 F2 即可退出。
-
-<img src="https://cdn.jsdelivr.net/gh/linrx-223/dsh-messy-ui@main/assets/preview-fullscreen.png" width="900" alt="全屏预览">
-
 
 **预设（Preset）** —— 插件内置了六种预设，每个预设都有独立的风格（预设可独立生效，你自己的 `wallpaper` 仍会叠加在它之下）：
 
@@ -167,8 +162,6 @@ config:
 | `defaultWorkspace` | `newConversation` 打开的目标工作区（空 = 当前/最近） |
 | `modelShortcuts` | 一对一模型直达：每个组合键跳到指定模型（combo / provider / model） |
 
-<img src="https://cdn.jsdelivr.net/gh/linrx-223/dsh-messy-ui@main/assets/shortcuts.png" width="720" alt="快捷键设置页">
-
 实例：
 
 ```yaml
@@ -246,18 +239,6 @@ RPC，输入区的模型显示会自动同步；被寻址的子代理会话会�
 **用户消息 Markdown 渲染** —— 默认关闭；开启后你自己的消息按 Markdown
 渲染（标题、列表、代码块、`@子代理` / `@技能` 引用等），关闭时与原生
 纯文本外观一致。
-
-<img src="https://cdn.jsdelivr.net/gh/linrx-223/dsh-messy-ui@main/assets/general-settings.png" width="720" alt="通用设置">
-
----
-
-### 插件项的改动
-
-在「设置 → 插件」里新增第三个 tab **「插件市场」**，通过调用Github API 发现带有dsh-plugin topic的项目，
-为用户提供**第三方** DSH 插件目录。
-
-
-<img src="https://cdn.jsdelivr.net/gh/linrx-223/dsh-messy-ui@main/assets/marketplace.png" width="720" alt="插件市场">
 
 ---
 
@@ -358,12 +339,11 @@ packages/client/ui-custom/
 
 Dsh-messy-ui is a pure front-end plugin that provides a floating
 history strip, user-message Markdown rendering, appearance customization,
-a plugin marketplace, keyboard shortcuts, and usage statistics.
+keyboard shortcuts, and usage statistics.
 
 - **Adds to General settings** — new rows under Settings → General for the
   floating history strip (position / count) and the user-message Markdown
   rendering toggle;
-- **Adds to Plugin settings** — a new "Plugin Marketplace" under Settings → Plugins;
 - **Adds three new settings pages** — Appearance, Shortcuts, and Usage statistics.
 
 All features are off by default; without configuration the UI stays identical
@@ -397,7 +377,6 @@ When `features` is absent or empty, all seven features are enabled.
 | Settings → App Usage | new page | usage stats: aggregated over a selectable time span, with a trend chart and session ranking |
 | Settings → Motion | new page | entrance motion for conversation / sidebar / new conversation, selection box, three one-click presets |
 | Settings → General | added rows | floating history strip (adjustable position / count), user-message Markdown toggle |
-| Settings → Plugins | added tab | "Plugin Marketplace": third-party plugin catalog |
 
 ---
 
@@ -413,11 +392,9 @@ live, no restart).
 
 **Preview** — the theme supports a mini-window preview.
 
-<img src="https://cdn.jsdelivr.net/gh/linrx-223/dsh-messy-ui@main/assets/preview-mini.png" width="720" alt="Mini preview">
+<img src="https://cdn.jsdelivr.net/gh/linrx-223/dsh-messy-ui@main/assets/preview-mini.png?v=1.30" width="720" alt="Mini preview">
 
 Fullscreen preview is also supported — press F2 to exit.
-
-<img src="https://cdn.jsdelivr.net/gh/linrx-223/dsh-messy-ui@main/assets/preview-fullscreen.png" width="900" alt="Fullscreen preview">
 
 **Presets** — the plugin ships six built-in presets, each with its own distinct
 style (a preset works standalone, and your own `wallpaper` still layers under
@@ -522,8 +499,6 @@ the loader defaults).
 | `defaultWorkspace` | The workspace where `newConversation` opens (empty = current/recent) |
 | `modelShortcuts` | One-to-one model jumps: each combo goes straight to a specific model (combo / provider / model) |
 
-<img src="https://cdn.jsdelivr.net/gh/linrx-223/dsh-messy-ui@main/assets/shortcuts.png" width="720" alt="Shortcuts settings page">
-
 Example:
 
 ```yaml
@@ -619,18 +594,6 @@ conversation:
 **User-message Markdown rendering** — off by default; when enabled your own
 messages render as Markdown (headings, lists, code blocks, `@subagent` /
 `@skill` references, …); when off, they look the same as stock plain text.
-
-<img src="https://cdn.jsdelivr.net/gh/linrx-223/dsh-messy-ui@main/assets/general-settings.png" width="720" alt="General settings">
-
----
-
-### Plugin settings additions
-
-A third tab, **"Plugin Marketplace"**, is added under Settings → Plugins: it
-calls the GitHub API to discover projects tagged with the `dsh-plugin` topic,
-providing a catalog of **third-party** DSH plugins.
-
-<img src="https://cdn.jsdelivr.net/gh/linrx-223/dsh-messy-ui@main/assets/marketplace.png" width="720" alt="Plugin marketplace">
 
 ---
 
